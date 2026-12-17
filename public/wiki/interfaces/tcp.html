@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TCP Interface — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./auto.html">&larr; Auto Interface</a>
+        <a href="./backbone.html">Next: Backbone Interface &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / tcp.html · Source: RNS/Interfaces/TCPInterface.py</p>
+    <h1>TCP Interface</h1>
+    <p class="lead">
+      When two friends live in completely different cities too far apart for radios, they link their meshes together across ordinary internet TCP pipes. TCP Interface acts as either a listener waiting for calls or a caller dialing a remote server, chopping continuous TCP bytes cleanly into separate packets using HDLC or KISS flags.
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>TCP Interface</strong> bridges Reticulum nodes over IPv4/IPv6 networks in both <span class="mono">TCPClientInterface</span> (outgoing dial + reconnect) and <span class="mono">TCPServerInterface</span> (incoming multi-client listener spawning one virtual interface per connected peer).
+    </p>
+
+    <h2>Exact Framing, Timers &amp; Config Options</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Exact Specification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Default Framing (HDLC)</td><td>Frame start/end <span class="mono">0x7E</span>, escape <span class="mono">0x7D</span> with XOR <span class="mono">0x20</span> (<span class="mono">0x7D &rarr; 0x7D 0x5D</span>; <span class="mono">0x7E &rarr; 0x7D 0x5E</span>). Default <span class="mono">HW_MTU = 262,144</span> (<span class="mono">AUTOCONFIGURE_MTU = True</span>).</td></tr>
+        <tr><td>Optional KISS Mode (<span class="mono">kiss_framing = True</span>)</td><td>Uses <span class="mono">FEND=0xC0</span>, <span class="mono">FESC=0xDB</span>, <span class="mono">CMD_DATA=0x00</span>, <span class="mono">TFEND=0xDC</span>, <span class="mono">TFESC=0xDD</span>, and fixes <span class="mono">HW_MTU = 500</span> bytes!</td></tr>
+        <tr><td>Socket Tuning &amp; Keepalive</td><td>Set <span class="mono">TCP_NODELAY = 1</span>. Linux TCP keepalive: idle <span class="mono">5s</span>, interval <span class="mono">2s</span>, probes <span class="mono">12</span>. Reconnect wait = <span class="mono">5s</span>. Also supports <span class="mono">i2p_tunneled = True</span> mode with extended timeouts (<span class="mono">45s</span> probe / <span class="mono">65s</span> timeout).</td></tr>
+        <tr><td>Tunnel Synthesis</td><td>When <span class="mono">!kiss_framing</span>, initiates <span class="mono">Transport.synthesize_tunnel(self)</span> upon connect so peers exchange transport IDs cleanly.</td></tr>
+        <tr><td>Config Keys</td><td>Client: <span class="mono">target_host</span>, <span class="mono">target_port</span>, <span class="mono">kiss_framing</span>, <span class="mono">connect_timeout</span>, <span class="mono">max_reconnect_tries</span>, <span class="mono">fixed_mtu</span>, <span class="mono">i2p_tunneled</span>.<br />Server: <span class="mono">listen_ip</span> / <span class="mono">device</span>, <span class="mono">listen_port</span> / <span class="mono">port</span>, <span class="mono">prefer_ipv6</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never assume one TCP <span class="mono">recv()</span> call equals one Reticulum packet—accumulate bytes in a persistent HDLC/KISS stream buffer!</li>
+        <li>Never disable <span class="mono">TCP_NODELAY</span> (Nagle delays ruin interactive Link RTT estimates and Channel windows).</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./auto.html">&larr; Auto Interface</a>
+      <a href="./backbone.html">Next: Backbone Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

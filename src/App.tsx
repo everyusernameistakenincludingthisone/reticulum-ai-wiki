@@ -1,0 +1,620 @@
+import { useMemo, useState } from 'react';
+import {
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Cpu,
+  ExternalLink,
+  FolderTree,
+  Menu,
+  PlayCircle,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { AnimatedExplainer } from './components/AnimatedExplainer';
+import { INTERFACE_CHOICES, WIKI_DOCS, WikiCategory, WikiDocEntry } from './data/wikiCatalog';
+
+type WorkspaceMode = 'overview' | 'ai-builder' | 'reader';
+
+const SIDEBAR_GROUPS: { id: Exclude<WikiCategory, 'all'>; label: string }[] = [
+  { id: 'entry', label: '01 · AI Start Guide' },
+  { id: 'core', label: '02 · Core Engine (14)' },
+  { id: 'crypto', label: '03 · Cryptography (4)' },
+  { id: 'interfaces', label: '04 · Interfaces (11)' },
+  { id: 'utilities', label: '05 · CLI Utilities (1)' },
+];
+
+const VISUAL_CARDS = [
+  {
+    title: '500-Byte Packet Capsule',
+    caption:
+      'Tiny 19B or 35B header, 16-byte destination hash, zero sender address, and Token vault.',
+    image: './src/assets/images/diagram_packet_envelope_1797444198281.jpg',
+    alt: 'Diagram of a 500-byte Reticulum packet capsule showing header flags, destination hash, and encrypted body',
+    docId: 'packet',
+  },
+  {
+    title: '3-Step Link Tunnel',
+    caption:
+      'Ephemeral X25519 keys build a forward-secret tunnel across LoRa, Backbone TCP, and I2P SAM.',
+    image: './src/assets/images/diagram_link_tunnel_1797444198748.jpg',
+    alt: 'Diagram of two nodes establishing a Reticulum Link tunnel across radio waves and wires',
+    docId: 'link',
+  },
+  {
+    title: 'Cryptography Lockbox',
+    caption:
+      'X25519 key agreement, Ed25519 digital seals, HKDF stretching, and trimmed AES-256 Token.',
+    image: './src/assets/images/diagram_crypto_locks_1797444198975.jpg',
+    alt: 'Diagram of X25519 key exchange, Ed25519 wax seal signature, and AES-256 Token lockbox',
+    docId: 'x25519',
+  },
+];
+
+export default function App() {
+  const [mode, setMode] = useState<WorkspaceMode>('overview');
+  const [activeDoc, setActiveDoc] = useState<WikiDocEntry>(WIKI_DOCS[0]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [selectedLang, setSelectedLang] = useState<'Rust' | 'Go' | 'Kotlin' | 'Other'>('Rust');
+  const [selectedInterfaces, setSelectedInterfaces] = useState<string[]>([
+    'local',
+    'auto',
+    'tcp',
+    'rnode',
+  ]);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const filteredBySearch = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return WIKI_DOCS;
+    return WIKI_DOCS.filter(
+      (doc) =>
+        doc.title.toLowerCase().includes(q) ||
+        doc.sourceModule.toLowerCase().includes(q) ||
+        doc.purpose.toLowerCase().includes(q)
+    );
+  }, [searchQuery]);
+
+  const activeDocIndex = useMemo(
+    () => WIKI_DOCS.findIndex((d) => d.id === activeDoc.id),
+    [activeDoc.id]
+  );
+
+  const prevDoc = activeDocIndex > 0 ? WIKI_DOCS[activeDocIndex - 1] : null;
+  const nextDoc =
+    activeDocIndex >= 0 && activeDocIndex < WIKI_DOCS.length - 1
+      ? WIKI_DOCS[activeDocIndex + 1]
+      : null;
+
+  const openDoc = (doc: WikiDocEntry) => {
+    setActiveDoc(doc);
+    setMode('reader');
+    setSidebarOpen(false);
+  };
+
+  const openById = (id: string) => {
+    const found = WIKI_DOCS.find((d) => d.id === id);
+    if (found) openDoc(found);
+  };
+
+  const toggleInterface = (id: string) => {
+    setSelectedInterfaces((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectedInterfaceNames = INTERFACE_CHOICES.filter((i) =>
+    selectedInterfaces.includes(i.id)
+  )
+    .map((i) => i.title)
+    .join(', ');
+
+  const aiPromptSummary = `Read ./wiki/ai-start.html first, then read every file in ./wiki/core/ and ./wiki/crypto/, plus only these selected interfaces in ./wiki/interfaces/: ${
+    selectedInterfaceNames || 'None selected'
+  }. Build pure Reticulum core in ${selectedLang} following every byte offset, bitmask, and constant in the wiki, with no unrequested frontend.`;
+
+  const copyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(aiPromptSummary);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 1800);
+    } catch {
+      setCopiedPrompt(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-black text-[#E6F7FF] flex flex-col">
+      {/* Top Bar: Black + Neon Cyan, strict single-line */}
+      <header className="sticky top-0 z-40 bg-black/95 backdrop-blur border-b border-[#123344] px-4 lg:px-6 py-3">
+        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((v) => !v)}
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#123344] text-[#00F0FF] hover:border-[#00F0FF]"
+              aria-label="Toggle docs navigation"
+            >
+              {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('overview')}
+              className="font-display text-base sm:text-lg font-bold tracking-tight text-[#00F0FF] whitespace-nowrap shrink-0 hover:text-[#67E8F9]"
+            >
+              Reticulum Pure Core Wiki
+            </button>
+          </div>
+
+          <nav className="hidden md:flex items-center gap-2 bg-[#060B12] border border-[#123344] rounded-lg p-1">
+            <button
+              type="button"
+              onClick={() => setMode('overview')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                mode === 'overview'
+                  ? 'bg-[#00F0FF] text-black'
+                  : 'text-[#8FB8CC] hover:text-[#00F0FF]'
+              }`}
+            >
+              <PlayCircle className="w-3.5 h-3.5" />
+              <span>Overview &amp; Video</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('ai-builder')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                mode === 'ai-builder'
+                  ? 'bg-[#00F0FF] text-black'
+                  : 'text-[#8FB8CC] hover:text-[#00F0FF]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Interview</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('reader')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                mode === 'reader'
+                  ? 'bg-[#00F0FF] text-black'
+                  : 'text-[#8FB8CC] hover:text-[#00F0FF]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Spec Reader (31)</span>
+            </button>
+          </nav>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <a
+              href="./wiki/index.html"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#8FB8CC] hover:text-[#00F0FF] border border-[#123344] hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <FolderTree className="w-3.5 h-3.5" />
+              <span>Static Tree</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => openById('ai-start')}
+              className="px-3.5 py-2 text-xs font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Open AI Start
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Docs Layout: Persistent Left Sidebar + Active Workspace */}
+      <div className="max-w-[1440px] w-full mx-auto flex-1 flex relative">
+        {/* Left Navigation Sidebar */}
+        <aside
+          className={`${
+            sidebarOpen ? 'fixed inset-y-0 left-0 z-30 pt-16 flex' : 'hidden'
+          } lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:flex flex-col w-72 shrink-0 bg-[#04070C] border-r border-[#123344]`}
+        >
+          <div className="p-3.5 border-b border-[#123344] space-y-2.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#00F0FF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter 31 spec files..."
+                className="w-full bg-black border border-[#123344] focus:border-[#00F0FF] focus:outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#E6F7FF] placeholder-[#8FB8CC]/60"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 lg:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('overview');
+                  setSidebarOpen(false);
+                }}
+                className={`px-2.5 py-1.5 text-xs font-semibold rounded-md border ${
+                  mode === 'overview'
+                    ? 'bg-[#00F0FF] text-black border-[#00F0FF]'
+                    : 'bg-black text-[#8FB8CC] border-[#123344]'
+                }`}
+              >
+                Overview
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('ai-builder');
+                  setSidebarOpen(false);
+                }}
+                className={`px-2.5 py-1.5 text-xs font-semibold rounded-md border ${
+                  mode === 'ai-builder'
+                    ? 'bg-[#00F0FF] text-black border-[#00F0FF]'
+                    : 'bg-black text-[#8FB8CC] border-[#123344]'
+                }`}
+              >
+                AI Interview
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-5">
+            {SIDEBAR_GROUPS.map((group) => {
+              const items = filteredBySearch.filter((d) => d.category === group.id);
+              if (items.length === 0) return null;
+              return (
+                <div key={group.id}>
+                  <div className="px-2 mb-1.5 text-[11px] font-mono uppercase tracking-wider text-[#00F0FF]">
+                    {group.label}
+                  </div>
+                  <div className="space-y-0.5">
+                    {items.map((doc) => {
+                      const isActive = mode === 'reader' && activeDoc.id === doc.id;
+                      return (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          onClick={() => openDoc(doc)}
+                          className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 ${
+                            isActive
+                              ? 'bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/50 font-semibold'
+                              : 'text-[#8FB8CC] hover:text-white hover:bg-[#060B12] border border-transparent'
+                          }`}
+                        >
+                          <span className="truncate">{doc.title}</span>
+                          {isActive && <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Main Content Workspace */}
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+          {mode === 'overview' && (
+            <div className="space-y-8 max-w-[1060px] mx-auto">
+              {/* Hero */}
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-[#060B12] border border-[#123344] rounded-xl p-5 lg:p-7">
+                <div className="lg:col-span-6 flex flex-col justify-between gap-5">
+                  <div className="space-y-3">
+                    <div className="text-xs font-mono text-[#00F0FF] flex items-center gap-2 flex-wrap">
+                      <span>PURE RNS CORE</span>
+                      <span>·</span>
+                      <span>32 STANDALONE HTML FILES</span>
+                      <span>·</span>
+                      <span>ZERO CODE SNIPPETS</span>
+                    </div>
+
+                    <h1 className="text-2xl sm:text-3xl font-bold text-white leading-tight [text-wrap:balance]">
+                      Every Byte &amp; Rule of Reticulum—Clear for Kids, Exact for AI Builders
+                    </h1>
+
+                    <p className="text-sm sm:text-base text-[#8FB8CC] leading-relaxed">
+                      Pick any file in the left sidebar to read it right away. Every page explains
+                      how the piece works simply enough for a 10-year-old, followed by exact wire
+                      bytes, bitmasks, formulas, timers, and Do/Do-Not rules so an AI can build the
+                      entire pure RNS backend from scratch.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => openById('ai-start')}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Cpu className="w-4 h-4" />
+                      <span>Read AI Start Guide</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMode('ai-builder')}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#00F0FF] bg-black border border-[#00F0FF]/50 hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Configure AI Interview</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-6 rounded-xl overflow-hidden border border-[#123344] bg-black min-h-[240px]">
+                  <img
+                    src="./src/assets/images/hero_mesh_postcards_1797444197816.jpg"
+                    alt="Decentralized Reticulum mesh connecting a handheld LoRa radio, computer, and relay tower with encrypted packets"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover opacity-90"
+                  />
+                </div>
+              </section>
+
+              {/* Animated Interactive Walkthrough */}
+              <AnimatedExplainer />
+
+              {/* Visual Diagram Cards */}
+              <section className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">
+                      Core Architecture Pictures
+                    </p>
+                    <h2 className="text-xl font-bold text-white">
+                      Click Any Card to Open Its Byte Spec
+                    </h2>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                  {VISUAL_CARDS.map((card) => (
+                    <button
+                      key={card.title}
+                      type="button"
+                      onClick={() => openById(card.docId)}
+                      className="text-left bg-[#060B12] border border-[#123344] hover:border-[#00F0FF] rounded-xl overflow-hidden transition-colors flex flex-col group"
+                    >
+                      <div className="aspect-[4/3] w-full bg-black border-b border-[#123344] overflow-hidden">
+                        <img
+                          src={card.image}
+                          alt={card.alt}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+                        />
+                      </div>
+                      <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                        <div>
+                          <h3 className="text-base font-bold text-white group-hover:text-[#00F0FF] transition-colors mb-1">
+                            {card.title}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-[#8FB8CC] leading-relaxed">
+                            {card.caption}
+                          </p>
+                        </div>
+                        <span className="text-xs font-mono text-[#00F0FF] pt-1">
+                          Open specification &rarr;
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {mode === 'ai-builder' && (
+            <div className="max-w-[1060px] mx-auto space-y-6">
+              <div className="bg-[#060B12] border border-[#123344] rounded-xl p-6 space-y-6">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">
+                      Interactive Preview of wiki/ai-start.html
+                    </p>
+                    <h1 className="text-2xl font-bold text-white">
+                      AI Interview Before Building Pure RNS
+                    </h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openById('ai-start')}
+                    className="px-4 py-2 text-xs font-semibold text-[#00F0FF] bg-black border border-[#00F0FF]/60 hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start"
+                  >
+                    Read Full ai-start.html
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Step 1: Language Choice */}
+                  <div className="lg:col-span-5 bg-black border border-[#123344] rounded-xl p-5 space-y-4">
+                    <div>
+                      <h2 className="text-base font-bold text-white">
+                        1. Pick Target Language
+                      </h2>
+                      <p className="text-xs sm:text-sm text-[#8FB8CC] mt-1">
+                        The AI recommends <strong className="text-[#00F0FF]">Rust</strong> or{' '}
+                        <strong className="text-[#00F0FF]">Go</strong> because AIs build the
+                        safest, cleanest networking systems in them today.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {(['Rust', 'Go', 'Kotlin', 'Other'] as const).map((lang) => (
+                        <button
+                          key={lang}
+                          type="button"
+                          onClick={() => setSelectedLang(lang)}
+                          className={`px-3.5 py-2.5 text-left rounded-lg border transition-colors ${
+                            selectedLang === lang
+                              ? 'bg-[#00F0FF]/15 border-[#00F0FF] text-white'
+                              : 'bg-[#060B12] border-[#123344] text-[#8FB8CC] hover:border-[#00F0FF]/60'
+                          }`}
+                        >
+                          <div className="text-sm font-bold">{lang}</div>
+                          <div className="text-[11px] font-mono text-[#00F0FF]">
+                            {lang === 'Rust' || lang === 'Go' ? 'Recommended' : 'Supported'}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="bg-[#060B12] border border-[#123344] rounded-lg p-4 text-xs text-[#8FB8CC] leading-relaxed">
+                      <div className="font-bold text-[#00F0FF] mb-1">Pure Core Scope Only</div>
+                      No web UI, no extra application protocol yet. Just clean, byte-exact RNS core
+                      and optional CLI utilities—with custom adapters easily dropped into{' '}
+                      <span className="font-mono text-white">wiki/interfaces/</span> later.
+                    </div>
+                  </div>
+
+                  {/* Step 2: Interface Choices */}
+                  <div className="lg:col-span-7 bg-black border border-[#123344] rounded-xl p-5 space-y-4">
+                    <div>
+                      <h2 className="text-base font-bold text-white">
+                        2. Pick Pure RNS Interfaces to Build
+                      </h2>
+                      <p className="text-xs sm:text-sm text-[#8FB8CC] mt-1">
+                        Only real pure RNS interfaces appear here (from{' '}
+                        <span className="font-mono text-white">wiki/interfaces/</span>). New custom
+                        radios/links can be added cleanly into that folder anytime.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {INTERFACE_CHOICES.map((iface) => {
+                        const checked = selectedInterfaces.includes(iface.id);
+                        return (
+                          <label
+                            key={iface.id}
+                            className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-[#00F0FF]/10 border-[#00F0FF]'
+                                : 'bg-[#060B12] border-[#123344] hover:border-[#00F0FF]/50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleInterface(iface.id)}
+                              className="mt-1 accent-[#00F0FF]"
+                            />
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold text-white">
+                                {iface.title}
+                              </span>
+                              <span className="block text-xs text-[#8FB8CC]">
+                                {iface.simpleSummary}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Generated Prompt Box */}
+                <div className="bg-black border border-[#00F0FF]/60 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-xs font-mono uppercase tracking-wider text-[#00F0FF]">
+                      Copy-Paste Instruction for Your Builder AI
+                    </div>
+                    <p className="text-sm text-[#E6F7FF] leading-relaxed">{aiPromptSummary}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={copyPrompt}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+                  >
+                    {copiedPrompt ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedPrompt ? 'Copied!' : 'Copy Instruction'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {mode === 'reader' && (
+            <div className="flex flex-col h-[calc(100vh-110px)] min-h-[580px] bg-[#060B12] border border-[#123344] rounded-xl overflow-hidden">
+              {/* Reader Sub-Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-black border-b border-[#123344]">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono text-[#8FB8CC] flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setMode('overview')}
+                      className="text-[#00F0FF] hover:underline"
+                    >
+                      wiki
+                    </button>
+                    <span>/</span>
+                    {activeDoc.category !== 'entry' && (
+                      <>
+                        <span className="text-[#00F0FF]">{activeDoc.category}</span>
+                        <span>/</span>
+                      </>
+                    )}
+                    <span className="text-white truncate">{activeDoc.path.split('/').pop()}</span>
+                    <span>·</span>
+                    <span className="truncate">{activeDoc.sourceModule}</span>
+                  </div>
+                  <h1 className="text-base sm:text-lg font-bold text-white truncate">
+                    {activeDoc.title}
+                  </h1>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={!prevDoc}
+                    onClick={() => prevDoc && openDoc(prevDoc)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#E6F7FF] bg-[#060B12] border border-[#123344] enabled:hover:border-[#00F0FF] disabled:opacity-35 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5 text-[#00F0FF]" />
+                    <span className="hidden sm:inline">Prev</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!nextDoc}
+                    onClick={() => nextDoc && openDoc(nextDoc)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#E6F7FF] bg-[#060B12] border border-[#123344] enabled:hover:border-[#00F0FF] disabled:opacity-35 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <span className="hidden sm:inline">Next</span>
+                    <ChevronRight className="w-3.5 h-3.5 text-[#00F0FF]" />
+                  </button>
+                  <a
+                    href={activeDoc.path}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <span>Standalone</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Standalone HTML Spec Iframe */}
+              <div className="flex-1 bg-black">
+                <iframe
+                  key={activeDoc.path}
+                  src={activeDoc.path}
+                  title={activeDoc.title}
+                  className="w-full h-full border-0 bg-black"
+                />
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

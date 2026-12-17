@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weave Interface — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./i2p.html">&larr; I2P Interface</a>
+        <a href="../utilities/utilities.html">Next: Utilities &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / weave.html · Source: RNS/Interfaces/WeaveInterface.py</p>
+    <h1>Weave Interface</h1>
+    <p class="lead">
+      Weave hardware is a specialized mesh radio device that already tracks nearby neighbor endpoints inside its own firmware switch. Instead of pretending the whole radio network is one dumb wire, Weave Interface talks WDLC over serial HDLC and automatically spawns one tidy virtual sub-interface per discovered neighbor!
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>Weave Interface</strong> integrates dedicated Weave mesh devices with Reticulum's Transport layer using <span class="mono">WDCL</span> (Weave Data Link Control) headers wrapped inside HDLC serial framing, exposing per-endpoint peer interfaces (<span class="mono">WeaveInterfacePeer</span>) and optional hardware discovery.
+    </p>
+
+    <h2>Exact WDLC Opcodes &amp; Wire Rules</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant / Parameter</th>
+          <th>Exact Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">FIXED_MTU</span> &amp; IFAC</td><td><span class="mono">1,024</span> bytes (<span class="mono">FIXED_MTU = True</span>)</td><td>Consistent 1 KB hardware MTU across Weave mesh switches.</td></tr>
+        <tr><td>Serial Layer Framing</td><td>HDLC (<span class="mono">0x7E</span>, <span class="mono">0x7D</span>, <span class="mono">0x20</span> mask)</td><td><span class="mono">MAX_CHUNK = 32,768</span>, serial 115200+ / USB-serial (also supports Android <span class="mono">usbserial4a</span>).</td></tr>
+        <tr><td>Switch Identity Tag</td><td><span class="mono">switch_id = sig_pub_bytes[-4:]</span></td><td>Last 4 bytes of local switch Ed25519 verifying key used to sign/address WDLC control messages.</td></tr>
+        <tr><td>WDLC Frame Opcodes</td><td><span class="mono">0x00 DISCOVER</span>, <span class="mono">0x01 CONNECT</span>, <span class="mono">0x02 CMD</span>, <span class="mono">0x03 LOG</span>, <span class="mono">0x04 DISP</span>, <span class="mono">0x05 ENDPOINT_PKT</span>, <span class="mono">0x06 ENCAP_PROTO</span></td><td>Minimum header size = <span class="mono">5</span> bytes (4-byte endpoint ID + 1-byte type; broadcast = <span class="mono">0xFF 0xFF 0xFF 0xFF</span>); handshake timeout = <span class="mono">2s</span>.</td></tr>
+        <tr><td>Config Keys</td><td><span class="mono">port</span>, <span class="mono">configured_bitrate</span></td><td>Plus base interface options (<span class="mono">mode</span>, <span class="mono">ifac_*</span>).</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Keep <span class="mono">FIXED_MTU = 1024</span> rather than allowing unconstrained TCP-style MTU upgrades.</li>
+        <li>Cleanly detach spawned <span class="mono">WeaveInterfacePeer</span> interfaces when an endpoint times out or disconnects from the switch.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./i2p.html">&larr; I2P Interface + Setup</a>
+      <a href="../utilities/utilities.html">Next: Built-In Utilities &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

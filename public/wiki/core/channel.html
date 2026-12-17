@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Channel — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./link.html">&larr; Link</a>
+        <a href="./buffer.html">Next: Buffer &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / channel.html · Source: RNS/Channel.py</p>
+    <h1>Channel</h1>
+    <p class="lead">
+      Even inside a private walkie-talkie Link tunnel, single packets can still arrive late, repeat, or swap order—like dropping numbered trading cards on the floor and picking them up backwards. Channel stamps a sequence number on every small card, catches duplicates, holds out-of-order cards until gaps fill, and retries lost ones cleanly.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      <strong>Channel</strong> adds strict in-order, reliable, deduplicated, typed message delivery directly inside an established Link. Unlike Resource (built for large multi-kilobyte/megabyte transfers), Channel fits small single-packet control messages, RPC frames, and streaming chunks with only 6 bytes of overhead.
+    </p>
+
+    <h2>Exact 6-Byte Envelope Layout &amp; Constants</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Byte Range / Constant</th>
+          <th>Exact Format / Value</th>
+          <th>Rules &amp; Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Bytes <span class="mono">0 .. 2</span></td>
+          <td><span class="mono">msgtype</span> (uint16 big-endian)</td>
+          <td>Application type <span class="mono">0x0000 .. 0xEFFF</span>. Values <span class="mono">&gt;= 0xF000</span> are reserved system types (e.g., <span class="mono">SMT_STREAM_DATA = 0xFF00</span>).</td>
+        </tr>
+        <tr>
+          <td>Bytes <span class="mono">2 .. 4</span></td>
+          <td><span class="mono">sequence</span> (uint16 big-endian)</td>
+          <td>Wraps modulo <span class="mono">SEQ_MODULUS = 65536</span> (<span class="mono">SEQ_MAX = 0xFFFF</span>).</td>
+        </tr>
+        <tr>
+          <td>Bytes <span class="mono">4 .. 6</span></td>
+          <td><span class="mono">length</span> (uint16 big-endian)</td>
+          <td>Exact byte count of the packed message body immediately following byte 5.</td>
+        </tr>
+        <tr>
+          <td>Bytes <span class="mono">6 .. 6+length</span></td>
+          <td><span class="mono">message_bytes</span></td>
+          <td>Sent inside Link packet with <span class="mono">context = CHANNEL (0x0E)</span>. Max payload = <span class="mono">link.mdu - 6</span> bytes (425B at default 500B Link MTU).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Window Scaling &amp; Retry Timing Formulas</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Exact Value / Formula</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Initial TX Window (<span class="mono">rtt &lt;= 1.0s</span>)</td><td><span class="mono">window = 2</span>, <span class="mono">window_min = 2</span>, <span class="mono">window_max = 5</span> (<span class="mono">WINDOW_MAX_SLOW</span>), <span class="mono">flexibility = 4</span>.</td></tr>
+        <tr><td>Slow Initial TX Window (<span class="mono">rtt &gt; 1.0s</span>)</td><td><span class="mono">window = 1</span>, <span class="mono">window_min = 1</span>, <span class="mono">window_max = 1</span> (<span class="mono">RTT_SLOW = 1.0s</span>).</td></tr>
+        <tr><td>Adaptive Window Ceiling</td><td>After <span class="mono">FAST_RATE_THRESHOLD = 10</span> consecutive fast deliveries: if <span class="mono">rtt &lt;= 0.75s</span> (<span class="mono">RTT_MEDIUM</span>) upgrade <span class="mono">window_max = 12</span> (<span class="mono">min_limit = 5</span>); if <span class="mono">rtt &lt;= 0.18s</span> (<span class="mono">RTT_FAST</span>) upgrade <span class="mono">window_max = 48</span> (<span class="mono">min_limit = 16</span>).</td></tr>
+        <tr><td>Retry Timeout Formula</td><td><span class="mono">timeout = pow(1.5, tries - 1) * max(rtt * 2.5, 0.025) * (len(tx_ring) + 1.5)</span>.</td></tr>
+        <tr><td>Max Retries</td><td><span class="mono">_max_tries = 5</span>. Exceeding 5 timeouts shuts down Channel and tears down the underlying Link!</td></tr>
+      </tbody>
+    </table>
+
+    <h2>RX Ring Wrap-Around &amp; In-Order Dispatch</h2>
+    <ol>
+      <li>Maintain <span class="mono">_next_rx_sequence</span> starting at <span class="mono">0</span> and two ordered rings: <span class="mono">_tx_ring</span> and <span class="mono">_rx_ring</span>.</li>
+      <li>When a packet arrives with <span class="mono">context = CHANNEL</span>: validate <span class="mono">len &gt;= 6</span>, unpack <span class="mono">msgtype, sequence, length</span>, and extract <span class="mono">raw[6 : 6 + length]</span>.</li>
+      <li>Check wrap-safe age: <span class="mono">is_old = (sequence &lt; _next_rx_sequence) and not (_next_rx_sequence - sequence &gt; 32768)</span>. Ignore stale/duplicate sequences.</li>
+      <li>Emplace valid future envelopes sorted by sequence into <span class="mono">_rx_ring</span>, then drain every contiguous envelope matching <span class="mono">_next_rx_sequence</span> (handling <span class="mono">0xFFFF &rarr; 0</span> wrap cleanly!).</li>
+      <li>Invoke registered callbacks in registration order; stop dispatching to later handlers once a handler returns <span class="mono">True</span>.</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never allow user code to register a custom <span class="mono">MSGTYPE &gt;= 0xF000</span>—that range belongs exclusively to core system messages like <span class="mono">SMT_STREAM_DATA</span>.</li>
+        <li>Never deliver out-of-order messages from <span class="mono">_rx_ring</span> before missing sequence numbers arrive.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./link.html">&larr; Link</a>
+      <a href="./buffer.html">Next: Buffer &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

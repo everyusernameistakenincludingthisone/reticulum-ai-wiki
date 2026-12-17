@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Interface — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./interface-base.html">&larr; Interface Base</a>
+        <a href="./auto.html">Next: Auto Interface &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / local.html · Source: RNS/Interfaces/LocalInterface.py</p>
+    <h1>Local Interface</h1>
+    <p class="lead">
+      When five programs on your own computer all want to send packets through one background Reticulum daemon, they talk through an indoor intercom wire right inside your machine. Nobody across the internet touches it—it is strictly for apps on the same computer.
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>Local Interface</strong> connects client apps (<span class="mono">LocalClientInterface</span>) to the Shared Instance Master (<span class="mono">LocalServerInterface</span>) so tools like <span class="mono">rnsd</span>, <span class="mono">rnstatus</span>, <span class="mono">rncp</span>, and user apps all share one Transport identity, one Path Table, and one set of hardware radios.
+    </p>
+
+    <h2>Exact Wire Parameters</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Exact Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Socket Endpoints</td><td>Linux/Android: abstract Unix domain socket <span class="mono">\0rns/&lt;instance_name&gt;</span> (default <span class="mono">\0rns/default</span>). Fallback/Windows/macOS: TCP loopback <span class="mono">127.0.0.1:37428</span> with <span class="mono">TCP_NODELAY = 1</span>.</td></tr>
+        <tr><td>Framing</td><td>Simplified HDLC framing: <span class="mono">0x7E</span> (<span class="mono">FLAG</span>), <span class="mono">0x7D</span> (<span class="mono">ESC</span>), XOR mask <span class="mono">0x20</span> (<span class="mono">0x7D &rarr; 0x7D 0x5D</span>; <span class="mono">0x7E &rarr; 0x7D 0x5E</span>).</td></tr>
+        <tr><td><span class="mono">HW_MTU</span> &amp; Bitrate</td><td><span class="mono">262,144</span> bytes (256 KB); guessed bitrate = <span class="mono">1,000,000,000</span> bps (1 Gbps); <span class="mono">AUTOCONFIGURE_MTU = True</span>.</td></tr>
+        <tr><td>Client Reconnect</td><td>Retries every <span class="mono">RECONNECT_WAIT = 8</span> seconds if master daemon restarts!</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never bind <span class="mono">LocalServerInterface</span> onto <span class="mono">0.0.0.0</span> or any public network IP—it MUST remain local loopback (<span class="mono">127.0.0.1</span>) or Unix domain socket only!</li>
+        <li>Never skip HDLC escaping on raw socket reads; multiple packets often arrive back-to-back inside one <span class="mono">recv()</span> chunk.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./interface-base.html">&larr; Interface Base</a>
+      <a href="./auto.html">Next: Auto Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Start Guide — Mandatory Onboarding Before Building RNS</title>
+  <link rel="stylesheet" href="./wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./index.html">Index</a>
+        <a href="./core/reticulum.html">Core</a>
+        <a href="./crypto/x25519.html">Crypto</a>
+        <a href="./interfaces/interface-base.html">Interfaces</a>
+        <a href="./utilities/utilities.html">Utilities</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="./index.html">wiki</a> / ai-start.html · Mandatory Onboarding Before Designing or Coding</p>
+    <h1>AI Start Guide</h1>
+    <p class="lead">
+      Think of this file like the instruction card at the top of a giant LEGO box. Before an AI starts building Reticulum for you, it must stop, ask you a few simple questions, and read every blue-print page in order so nothing gets skipped or invented differently.
+    </p>
+
+    <h2>Purpose of This File</h2>
+    <p>
+      Different people want Reticulum running in different programming languages and talking over different kinds of wires or radios. One person only wants LoRa walkie-talkies and local Wi-Fi. Another person wants an internet Backbone server plus I2P tunnels. Without this checklist, an AI would guess blindly, add extra websites nobody asked for, or pick weak settings.
+    </p>
+
+    <h2>Mandatory Questions the AI Must Ask First</h2>
+    <p>Before writing a single file of backend code, the AI must ask the user these exact questions and wait for answers:</p>
+    <ol>
+      <li>
+        <strong>Which programming language should we build the pure RNS core in?</strong><br />
+        Explicitly recommend <strong>Rust</strong> (best for memory safety, tight byte packing, and embedded/LoRa serial control) or <strong>Go</strong> (best for simple single-binary networking, goroutines, and clean TCP/I2P concurrency), because AI assistants produce their most reliable, fast, bug-free systems code in Rust and Go today. If the user prefers Kotlin, C, Zig, or another language, honor their choice.
+      </li>
+      <li>
+        <strong>Which interfaces from <span class="mono">interfaces/</span> do you want included?</strong><br />
+        List only the pure RNS interfaces documented in this wiki:
+        <ul>
+          <li><a href="./interfaces/local.html">Local Interface</a> (needed if multiple local apps share one background node daemon)</li>
+          <li><a href="./interfaces/auto.html">Auto Interface</a> (zero-config IPv6 local Wi-Fi / Ethernet neighbor discovery)</li>
+          <li><a href="./interfaces/tcp.html">TCP Interface</a> (standard internet client or server over TCP)</li>
+          <li><a href="./interfaces/backbone.html">Backbone Interface</a> (high-concurrency non-blocking TCP relay hub)</li>
+          <li><a href="./interfaces/udp.html">UDP Interface</a> (direct unframed local datagrams)</li>
+          <li><a href="./interfaces/rnode.html">RNode &amp; RNode Multi</a> (LoRa radio hardware over KISS serial)</li>
+          <li><a href="./interfaces/serial-kiss.html">Serial, KISS &amp; AX.25</a> (serial links, packet radio TNCs, ham callsign headers)</li>
+          <li><a href="./interfaces/pipe.html">Pipe Interface</a> (external subprocess stdin/stdout packet bridge)</li>
+          <li><a href="./interfaces/i2p.html">I2P Interface</a> (anonymous peer-to-peer .b32.i2p tunnels via SAM v3)</li>
+          <li><a href="./interfaces/weave.html">Weave Interface</a> (dedicated Weave mesh hardware over WDLC)</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Is this node a leaf device or a Transport relay router?</strong><br />
+        Ask whether <span class="mono">enable_transport</span> should default to off (leaf node) or on (forwards packets and stores network paths for neighbors).
+      </li>
+      <li>
+        <strong>Should Proof-of-Work Stamps be enforced?</strong><br />
+        Ask whether modern strict Stamp validation should stay enabled by default (destination target value 25.0, path request cost 15.8, link request keystamp cost 12.5) or configurable for low-power hardware.
+      </li>
+      <li>
+        <strong>Which command-line tools from <span class="mono">utilities/</span> should be built?</strong><br />
+        Ask if they want daemon/diagnostics (<span class="mono">rnsd</span>, <span class="mono">rnstatus</span>, <span class="mono">rnpath</span>, <span class="mono">rnprobe</span>, <span class="mono">rnid</span>) and/or file/shell/radio tools (<span class="mono">rncp</span>, <span class="mono">rnx</span>, <span class="mono">rnsh</span>, <span class="mono">rngit</span>, <span class="mono">rnodeconf</span>, <span class="mono">rnpkg</span>, <span class="mono">rnir</span>).
+      </li>
+    </ol>
+
+    <h2>Strict Scope Rules for the AI</h2>
+    <div class="box-good">
+      <span class="box-title">Always Do</span>
+      <ul>
+        <li>Build <strong>pure RNS core only</strong> — every crypto primitive, packet byte, table rule, timer, and selected interface must match the exact byte layouts in this wiki so your node talks directly to official Python Reticulum nodes.</li>
+        <li>Read every file in <span class="mono">crypto/</span> and <span class="mono">core/</span>, plus <span class="mono">interfaces/interface-base.html</span> and only the selected interface files.</li>
+        <li>Test wire compatibility using the exact deterministic hex check sheet in <a href="./core/test-vectors.html">core/test-vectors.html</a> (16-byte hashes, 500-byte packets, Token encryption without timestamp bytes, Link IDs stripping trailing MTU bytes, IFAC masking, HDLC/KISS escaping, and fixed-point Stamps).</li>
+      </ul>
+    </div>
+
+    <div class="box-bad">
+      <span class="box-title">Never Do</span>
+      <ul>
+        <li>Do <strong>not</strong> build a web dashboard, HTTP control panel, desktop GUI, or extra application protocol yet — only core RNS backend and selected CLI utilities.</li>
+        <li>Do <strong>not</strong> invent custom packet headers, JSON envelopes, or unrequested networking layers. Every wire frame must follow this specification byte-for-byte.</li>
+        <li>Do <strong>not</strong> modify Fernet back into standard 9-byte timestamp/version format — Reticulum Token strips those 9 bytes on purpose.</li>
+        <li>Do <strong>not</strong> accept unsigned announces or skips for Ed25519 signature checks, even on trusted local links.</li>
+      </ul>
+    </div>
+
+    <h2>Recommended Build Order for the AI</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Build Phase</th>
+          <th>Wiki Pages to Implement</th>
+          <th>Done Check</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Phase 1: Crypto Locks</td>
+          <td><span class="mono">crypto/hkdf-sha256.html</span>, <span class="mono">crypto/x25519.html</span>, <span class="mono">crypto/ed25519.html</span>, <span class="mono">crypto/token-aes-hmac.html</span></td>
+          <td>Encrypt + decrypt Token (48B overhead), sign + verify 64B Ed25519, compute 10B/16B/32B hashes.</td>
+        </tr>
+        <tr>
+          <td>Phase 2: Addresses &amp; Postcards</td>
+          <td><span class="mono">core/identity.html</span>, <span class="mono">core/destination.html</span>, <span class="mono">core/packet.html</span>, <span class="mono">core/test-vectors.html</span></td>
+          <td>Pack/unpack HEADER_1 (19B) and HEADER_2 (35B), pass all SHA/HKDF/Identity/Packet hex test vectors.</td>
+        </tr>
+        <tr>
+          <td>Phase 3: Proof-of-Work &amp; Memory</td>
+          <td><span class="mono">core/stamps.html</span>, <span class="mono">core/storage.html</span></td>
+          <td>Verify fixed-point stamp values, store known destinations, dedup seen packet hashes cleanly.</td>
+        </tr>
+        <tr>
+          <td>Phase 4: Interfaces</td>
+          <td><span class="mono">interfaces/interface-base.html</span> + only the user's selected interfaces</td>
+          <td>Frame HDLC/KISS packets, enforce IFAC 16B network masking, apply ingress/egress rate limits.</td>
+        </tr>
+        <tr>
+          <td>Phase 5: Routing &amp; Core Daemon</td>
+          <td><span class="mono">core/transport.html</span>, <span class="mono">core/reticulum.html</span>, <span class="mono">core/discovery.html</span></td>
+          <td>Route announces (2% bandwidth cap), switch HEADER_1/HEADER_2, answer Path Requests, run shared daemon on 37428/37429.</td>
+        </tr>
+        <tr>
+          <td>Phase 6: Tunnels &amp; Streams</td>
+          <td><span class="mono">core/link.html</span>, <span class="mono">core/channel.html</span>, <span class="mono">core/buffer.html</span>, <span class="mono">core/resource.html</span></td>
+          <td>Complete 3-step Link handshake, pass ordered Channel envelopes, stream Buffer bytes, transfer multi-part Resources.</td>
+        </tr>
+        <tr>
+          <td>Phase 7: Utilities</td>
+          <td><span class="mono">utilities/utilities.html</span></td>
+          <td>Wire up selected CLI tools against Reticulum shared-instance RPC or standalone node API.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer-nav">
+      <a href="./index.html">&larr; Wiki Index</a>
+      <a href="./core/reticulum.html">Next: Reticulum Orchestrator &rarr;</a>
+    </div>
+  </main>
+  <script src="./wiki-nav.js" defer></script>
+</body>
+</html>

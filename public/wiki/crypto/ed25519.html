@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ed25519 Signatures — Cryptography Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./x25519.html">&larr; X25519</a>
+        <a href="./hkdf-sha256.html">Next: HKDF &amp; SHA-256 &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#crypto">crypto</a> / ed25519.html · Source: RNS/Cryptography/Ed25519.py</p>
+    <h1>Ed25519 Signatures</h1>
+    <p class="lead">
+      Imagine pressing an enchanted wax seal onto the bottom of a letter. Anyone on the planet can hold up your public picture of the seal and instantly see two things: first, YOU really stamped it, and second, nobody changed even a single comma inside the letter.
+    </p>
+
+    <h2>Why This Algorithm Exists</h2>
+    <p>
+      <strong>Ed25519</strong> proves authenticity for every public Announce, Link Proof, Delivery Receipt, Path Response, Tunnel Synthesis, and IFAC tag without needing any central certificate authority. Signatures are deterministic (zero random nonces needed when signing) and tiny—only 64 bytes.
+    </p>
+
+    <h2>Exact Wire &amp; Implementation Specifications</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Property</th>
+          <th>Exact Specification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Standard</td><td>RFC 8032 Pure Ed25519 (Edwards-curve Digital Signature Algorithm using SHA-512 internally).</td></tr>
+        <tr><td>Private Key Seed</td><td><span class="mono">32</span> raw bytes. Occupies bytes <span class="mono">[32..64]</span> of every 64B Identity private key!</td></tr>
+        <tr><td>Verifying Public Key</td><td><span class="mono">32</span> compressed Edwards point bytes. Occupies bytes <span class="mono">[32..64]</span> of every 64B Identity public key!</td></tr>
+        <tr><td>Signature Output</td><td>Exactly <span class="mono">64</span> bytes (<span class="mono">R (32B) || S (32B)</span>).</td></tr>
+        <tr><td>Where RNS Uses It</td><td>Announce signatures, Explicit packet Proofs (<span class="mono">96B = hash + sig</span>), <span class="mono">LRPROOF</span> signatures, <span class="mono">LINKIDENTIFY</span>, <span class="mono">tunnel.synthesize</span>, and IFAC tags (last <span class="mono">ifac_size</span> bytes of signature).</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never use Ed25519 keys for X25519 encryption or vice versa; keep the two 32-byte keypairs strictly separated.</li>
+        <li>Never allow Ed25519ph (pre-hashed) mode—Reticulum signs raw message slices using pure RFC 8032 Ed25519.</li>
+        <li>Never accept malleable or invalid <span class="mono">S &gt;= L</span> canonical bounds—use strict RFC 8032 validation.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./x25519.html">&larr; X25519 Key Exchange</a>
+      <a href="./hkdf-sha256.html">Next: HKDF &amp; SHA-256 &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

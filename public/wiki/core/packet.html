@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Packet — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./destination.html">&larr; Destination</a>
+        <a href="./transport.html">Next: Transport &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / packet.html · Source: RNS/Packet.py</p>
+    <h1>Packet</h1>
+    <p class="lead">
+      Picture writing a note on a tiny index card that holds at most 500 bytes total. You write ONLY where it needs to go—never your own home address on the outside—seal the inside, and hand it into the mesh. Every packet on every radio and wire starts with this exact same card layout.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      The Packet layer converts messages, announces, link handshakes, channels, and file pieces into a uniform wire binary envelope—with no source address, immutable packet hashing across hop counts, and signed end-to-end delivery receipts.
+    </p>
+
+    <h2>Exact Wire Byte Layout</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Offset (<span class="mono">HEADER_1</span>)</th>
+          <th>Offset (<span class="mono">HEADER_2</span>)</th>
+          <th>Field</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Byte <span class="mono">0</span></td>
+          <td>Byte <span class="mono">0</span></td>
+          <td><span class="mono">flags</span> (1B)</td>
+          <td>Packed bitfield of IFAC, Header Type, Context Flag, Transport Type, Destination Type, and Packet Type.</td>
+        </tr>
+        <tr>
+          <td>Byte <span class="mono">1</span></td>
+          <td>Byte <span class="mono">1</span></td>
+          <td><span class="mono">hops</span> (1B)</td>
+          <td>Unsigned 0..127 hop counter incremented by each Transport node. Drop if <span class="mono">hops &gt;= 128</span> (<span class="mono">PATHFINDER_M</span>).</td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td>Bytes <span class="mono">2 .. 18</span></td>
+          <td><span class="mono">transport_id</span> (16B)</td>
+          <td>Next-hop Transport relay node's truncated identity hash (present ONLY when <span class="mono">header_type == 1</span>).</td>
+        </tr>
+        <tr>
+          <td>Bytes <span class="mono">2 .. 18</span></td>
+          <td>Bytes <span class="mono">18 .. 34</span></td>
+          <td><span class="mono">destination_hash</span> (16B)</td>
+          <td>16-byte target Destination hash (or 16-byte <span class="mono">link_id</span> when <span class="mono">destination_type == 3</span>).</td>
+        </tr>
+        <tr>
+          <td>Byte <span class="mono">18</span></td>
+          <td>Byte <span class="mono">34</span></td>
+          <td><span class="mono">context</span> (1B)</td>
+          <td>Sub-protocol opcode listed in the Context table below.</td>
+        </tr>
+        <tr>
+          <td>Bytes <span class="mono">19 .. N</span></td>
+          <td>Bytes <span class="mono">35 .. N</span></td>
+          <td><span class="mono">payload</span> (ciphertext or clear)</td>
+          <td>Encrypted or cleartext body. Total packet size <span class="mono">N &lt;= 500</span> bytes (or link negotiated MTU on <span class="mono">LINK</span> packets).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Bit-by-Bit Breakdown of Byte 0 (<span class="mono">flags</span>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Bits (MSB 7 &rarr; LSB 0)</th>
+          <th>Mask</th>
+          <th>Field</th>
+          <th>Exact Values</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Bit <span class="mono">7</span></td>
+          <td><span class="mono">0x80</span></td>
+          <td>IFAC Flag</td>
+          <td><span class="mono">0</span> = unauthenticated (normal); <span class="mono">1</span> = IFAC access tag inserted right after byte 1 and payload XOR-masked.</td>
+        </tr>
+        <tr>
+          <td>Bit <span class="mono">6</span></td>
+          <td><span class="mono">0x40</span></td>
+          <td><span class="mono">header_type</span></td>
+          <td><span class="mono">0</span> = <span class="mono">HEADER_1</span> (19B header); <span class="mono">1</span> = <span class="mono">HEADER_2</span> (35B header with <span class="mono">transport_id</span>).</td>
+        </tr>
+        <tr>
+          <td>Bit <span class="mono">5</span></td>
+          <td><span class="mono">0x20</span></td>
+          <td><span class="mono">context_flag</span></td>
+          <td><span class="mono">0</span> = <span class="mono">FLAG_UNSET</span>; <span class="mono">1</span> = <span class="mono">FLAG_SET</span> (on Announces, means a 32-byte ratchet public key is present).</td>
+        </tr>
+        <tr>
+          <td>Bit <span class="mono">4</span></td>
+          <td><span class="mono">0x10</span></td>
+          <td><span class="mono">transport_type</span></td>
+          <td><span class="mono">0</span> = <span class="mono">BROADCAST</span>; <span class="mono">1</span> = <span class="mono">TRANSPORT</span> (routed via relay Transport node).</td>
+        </tr>
+        <tr>
+          <td>Bits <span class="mono">3..2</span></td>
+          <td><span class="mono">0x0C</span></td>
+          <td><span class="mono">destination_type</span></td>
+          <td><span class="mono">0</span> = <span class="mono">SINGLE</span>, <span class="mono">1</span> = <span class="mono">GROUP</span>, <span class="mono">2</span> = <span class="mono">PLAIN</span>, <span class="mono">3</span> = <span class="mono">LINK</span>.</td>
+        </tr>
+        <tr>
+          <td>Bits <span class="mono">1..0</span></td>
+          <td><span class="mono">0x03</span></td>
+          <td><span class="mono">packet_type</span></td>
+          <td><span class="mono">0</span> = <span class="mono">DATA</span>, <span class="mono">1</span> = <span class="mono">ANNOUNCE</span>, <span class="mono">2</span> = <span class="mono">LINKREQUEST</span>, <span class="mono">3</span> = <span class="mono">PROOF</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>All 21 Exact <span class="mono">context</span> Byte Values</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Hex Value</th>
+          <th>Constant Name</th>
+          <th>Purpose &amp; Encryption State</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">NONE</span></td><td>Standard packet payload (encrypted per destination or Link unless Announce/LinkRequest/Proof).</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">RESOURCE</span></td><td>Compressed &amp; self-encrypted Resource chunk (<span class="mono">Packet.pack()</span> does NOT double-encrypt).</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">RESOURCE_ADV</span></td><td>Resource advertisement msgpack map (encrypted via Link).</td></tr>
+        <tr><td><span class="mono">0x03</span></td><td><span class="mono">RESOURCE_REQ</span></td><td>Receiver request listing missing 4-byte Resource part map hashes (encrypted via Link).</td></tr>
+        <tr><td><span class="mono">0x04</span></td><td><span class="mono">RESOURCE_HMU</span></td><td>Sender Resource hashmap segment update (encrypted via Link).</td></tr>
+        <tr><td><span class="mono">0x05</span></td><td><span class="mono">RESOURCE_PRF</span></td><td>Unencrypted <span class="mono">PROOF</span> (<span class="mono">packet_type=0x03</span>) containing 64B proof (<span class="mono">resource_hash || part_proof</span>).</td></tr>
+        <tr><td><span class="mono">0x06</span></td><td><span class="mono">RESOURCE_ICL</span></td><td>Initiator Resource cancel message containing 32B <span class="mono">resource_hash</span> (encrypted via Link).</td></tr>
+        <tr><td><span class="mono">0x07</span></td><td><span class="mono">RESOURCE_RCL</span></td><td>Receiver Resource reject/cancel containing 32B <span class="mono">resource_hash</span> (encrypted via Link).</td></tr>
+        <tr><td><span class="mono">0x08</span></td><td><span class="mono">CACHE_REQUEST</span></td><td>Unencrypted cache request asking Transport relay for a cached packet by hash.</td></tr>
+        <tr><td><span class="mono">0x09</span></td><td><span class="mono">REQUEST</span></td><td>Single-packet RPC call over Link (<span class="mono">umsgpack([timestamp, path_hash, data])</span>).</td></tr>
+        <tr><td><span class="mono">0x0A</span></td><td><span class="mono">RESPONSE</span></td><td>Single-packet RPC reply over Link (<span class="mono">umsgpack([request_id, data])</span>).</td></tr>
+        <tr><td><span class="mono">0x0B</span></td><td><span class="mono">PATH_RESPONSE</span></td><td>Announce sent specifically in response to a Path Request.</td></tr>
+        <tr><td><span class="mono">0x0C</span></td><td><span class="mono">COMMAND</span></td><td>Internal command packet.</td></tr>
+        <tr><td><span class="mono">0x0D</span></td><td><span class="mono">COMMAND_STATUS</span></td><td>Execution status reply to an internal command.</td></tr>
+        <tr><td><span class="mono">0x0E</span></td><td><span class="mono">CHANNEL</span></td><td>Reliable ordered Channel envelope inside a Link (encrypted via Link).</td></tr>
+        <tr><td><span class="mono">0xFA</span></td><td><span class="mono">KEEPALIVE</span></td><td>Unencrypted 1-byte Link ping (<span class="mono">0xFF</span> from initiator, <span class="mono">0xFE</span> reply from responder).</td></tr>
+        <tr><td><span class="mono">0xFB</span></td><td><span class="mono">LINKIDENTIFY</span></td><td>Encrypted Link peer authentication proof (<span class="mono">pub_64B || signature_64B</span>).</td></tr>
+        <tr><td><span class="mono">0xFC</span></td><td><span class="mono">LINKCLOSE</span></td><td>Encrypted Link teardown packet whose plaintext equals the 16-byte <span class="mono">link_id</span>.</td></tr>
+        <tr><td><span class="mono">0xFD</span></td><td><span class="mono">LINKPROOF</span></td><td>Packet proof sent across a Link (<span class="mono">packet_type=0x03</span>, unencrypted <span class="mono">hash || sig</span>).</td></tr>
+        <tr><td><span class="mono">0xFE</span></td><td><span class="mono">LRRTT</span></td><td>Encrypted 3rd handshake packet containing <span class="mono">umsgpack(rtt_float_seconds)</span>.</td></tr>
+        <tr><td><span class="mono">0xFF</span></td><td><span class="mono">LRPROOF</span></td><td>Unencrypted <span class="mono">PROOF</span> (<span class="mono">destination_type=LINK</span>) carrying Ed25519 signature + responder X25519 pub (+ optional 3B MTU).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Hop-Invariant Packet Hash Formula</h2>
+    <p>Relays rewrite <span class="mono">hops</span>, <span class="mono">header_type</span>, <span class="mono">transport_type</span>, and <span class="mono">transport_id</span> as a packet moves—yet the receiver and every relay MUST compute the exact same packet hash to verify receipts and catch loops:</p>
+    <ol>
+      <li>Take byte 0 masked to its lower 4 bits: <span class="mono">first_byte = raw[0] &amp; 0x0F</span> (drops IFAC, header_type, context_flag, and transport_type; keeps <span class="mono">destination_type</span> and <span class="mono">packet_type</span>!).</li>
+      <li>Skip byte 1 (<span class="mono">hops</span>).</li>
+      <li>If <span class="mono">header_type == 1</span> (<span class="mono">HEADER_2</span>), ALSO skip bytes <span class="mono">[2..18]</span> (<span class="mono">transport_id</span>) and take <span class="mono">raw[18:]</span>; otherwise take <span class="mono">raw[2:]</span>.</li>
+      <li>Concatenate: <span class="mono">hashable_part = bytes([first_byte]) + rest</span>.</li>
+      <li><span class="mono">packet_hash = SHA-256(hashable_part)</span> (32 bytes full hash used in explicit proofs &amp; deduplication; truncated 16 bytes when stored in truncated lists).</li>
+    </ol>
+
+    <h2>Explicit Delivery Proofs (<span class="mono">PacketReceipt</span>)</h2>
+    <ul>
+      <li>Explicit Proof payload (<span class="mono">EXPL_LENGTH = 96</span> bytes): <span class="mono">packet_hash (32B) || ed25519_signature(packet_hash) (64B)</span>.</li>
+      <li>Implicit proofs (<span class="mono">64B</span> signature alone) are NOT validated by current <span class="mono">PacketReceipt</span>—always send explicit 96-byte proofs on <span class="mono">SINGLE</span> and <span class="mono">LINK</span> deliveries!</li>
+      <li>Default timeout: <span class="mono">max(hops, 1) * 6.0 + 5.0</span> seconds (or explicit custom timeout). Status states: <span class="mono">FAILED = 0x00</span>, <span class="mono">SENT = 0x01</span>, <span class="mono">DELIVERED = 0x02</span>, <span class="mono">CULLED = 0xFF</span>.</li>
+    </ul>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Do NOT encrypt <span class="mono">ANNOUNCE</span>, <span class="mono">LINKREQUEST</span>, <span class="mono">KEEPALIVE</span>, <span class="mono">CACHE_REQUEST</span>, or <span class="mono">PROOF</span> packets when destination is <span class="mono">LINK</span> or context is <span class="mono">RESOURCE_PRF</span>.</li>
+        <li>Do NOT allow an outbound <span class="mono">HEADER_1</span> Announce whose packed length exceeds <span class="mono">484</span> bytes, or relays cannot upgrade it to <span class="mono">HEADER_2</span>.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./destination.html">&larr; Destination</a>
+      <a href="./transport.html">Next: Transport &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

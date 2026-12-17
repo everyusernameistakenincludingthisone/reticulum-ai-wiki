@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token (AES-256-CBC + HMAC) — Cryptography Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./hkdf-sha256.html">&larr; HKDF &amp; SHA-256</a>
+        <a href="../interfaces/interface-base.html">Next: Interface Base &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#crypto">crypto</a> / token-aes-hmac.html · Source: RNS/Cryptography/Token.py, AES.py, HMAC.py, PKCS7.py</p>
+    <h1>Token (AES-256-CBC + HMAC)</h1>
+    <p class="lead">
+      Imagine locking your secret letter inside a steel box (AES-256 encryption) using a brand-new random dial combination each time (16-byte IV), then welding a tamper alarm (32-byte HMAC) over the outside of the locked box. Unlike older tools that write today's clock time on the outside of the box, Token leaves NO date and NO version sticker—saving 9 precious bytes in every 500-byte radio packet AND hiding when you wrote it!
+    </p>
+
+    <h2>Why This Algorithm Exists</h2>
+    <p>
+      <strong>Token</strong> is Reticulum's clean authenticated-encryption vault inspired by Fernet, deliberately stripped of Fernet's 1-byte version (<span class="mono">0x80</span>) and 8-byte timestamp header. This removes metadata leakage (clock timestamps) and saves 9 bytes per packet inside strict 500-byte radio envelopes.
+    </p>
+
+    <h2>Exact Token Key Split &amp; Wire Byte Layout</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Component</th>
+          <th>Exact Size &amp; Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Master Input Key (<span class="mono">64B</span> / AES-256)</td><td>First 32 bytes (<span class="mono">key[0..32]</span>) = <strong>Signing Key (<span class="mono">HMAC-SHA256</span>)</strong>. Last 32 bytes (<span class="mono">key[32..64]</span>) = <strong>Encryption Key (<span class="mono">AES-256-CBC</span>)</strong>. Notice signing comes FIRST, encryption SECOND! (Also supports 32-byte legacy AES-128 GROUP keys split 16B signing / 16B AES-128-CBC).</td></tr>
+        <tr><td>Bytes <span class="mono">0 .. 16</span></td><td><strong><span class="mono">IV</span> (16B):</strong> Fresh cryptographically random 16-byte initialization vector.</td></tr>
+        <tr><td>Bytes <span class="mono">16 .. N-32</span></td><td><strong><span class="mono">Ciphertext</span> (multiple of 16B):</strong> <span class="mono">AES-256-CBC(encryption_key, IV, PKCS7_pad(plaintext, 16))</span>. Minimum 16B even for empty plaintext.</td></tr>
+        <tr><td>Bytes <span class="mono">N-32 .. N</span></td><td><strong><span class="mono">HMAC</span> (32B):</strong> <span class="mono">HMAC-SHA256(signing_key, IV || ciphertext)</span> — computed over <span class="mono">IV + ciphertext</span> (Encrypt-then-MAC!).</td></tr>
+        <tr><td><span class="mono">TOKEN_OVERHEAD</span></td><td><span class="mono">48</span> bytes (16B IV + 32B HMAC, plus 1..16B PKCS7 padding). Minimum valid token length = <span class="mono">64</span> bytes.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Decryption Verification Steps (Strict Order)</h2>
+    <ol>
+      <li>Reject immediately if total length &lt; <span class="mono">64</span> bytes or <span class="mono">(len - 48) % 16 != 0</span>.</li>
+      <li>Split <span class="mono">signed_parts = token[:-32]</span> (which equals <span class="mono">IV || ciphertext</span>) and <span class="mono">received_hmac = token[-32:]</span>.</li>
+      <li>Compute <span class="mono">expected_hmac = HMAC-SHA256(signing_key, signed_parts)</span> and compare with <span class="mono">received_hmac</span> using <strong>constant-time comparison</strong>!</li>
+      <li>ONLY AFTER HMAC matches: decrypt <span class="mono">ciphertext</span> using AES-256-CBC with <span class="mono">IV = token[:16]</span>, then strictly validate &amp; strip PKCS7 padding (pad value <span class="mono">1..16</span>, every padding byte checked).</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never drop a Fernet 0x80 version byte or 8-byte timestamp into RNS Token bytes—official RNS nodes will fail HMAC immediately.</li>
+        <li>Never swap the 64-byte key order: HMAC key is <span class="mono">[0..32]</span> and AES key is <span class="mono">[32..64]</span>!</li>
+        <li>Never decrypt AES-CBC before verifying the HMAC tag (prevents padding-oracle attacks).</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./hkdf-sha256.html">&larr; HKDF &amp; SHA-256</a>
+      <a href="../interfaces/interface-base.html">Next: Interface Base &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

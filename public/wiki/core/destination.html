@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Destination — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./identity.html">&larr; Identity</a>
+        <a href="./packet.html">Next: Packet &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / destination.html · Source: RNS/Destination.py</p>
+    <h1>Destination</h1>
+    <p class="lead">
+      Think of your device like an apartment building. Your Identity is the whole building owner, and each Destination is one specific labeled mailbox—like "Chat Inbox" or "File Drop". Because anyone might have twenty different programs running on one device, each program gets its own short 16-byte mailbox address.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      Destinations turn human-readable application names (like an app name plus sub-topics called aspects) and an Identity into a compact 16-byte wire address. They also declare who may send packets (one private recipient, a shared-key group, or anyone unencrypted), when delivery proofs are returned automatically, and how forward-secret ratchets rotate before announcing.
+    </p>
+
+    <h2>Destination Types, Directions &amp; Proof Rules</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Name &amp; Hex Code</th>
+          <th>Behavior &amp; Encryption</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Type</td>
+          <td><span class="mono">SINGLE = 0x00</span></td>
+          <td>Tied to one Identity. Encrypts using ephemeral X25519 + recipient key (or latest ratchet) + Token. Supports Links and Proofs.</td>
+        </tr>
+        <tr>
+          <td>Type</td>
+          <td><span class="mono">GROUP = 0x01</span></td>
+          <td>Symmetric shared key (32B or 64B Token key). Anyone holding the shared key can encrypt and decrypt. Requires <span class="mono">create_keys()</span> / <span class="mono">load_private_key()</span>.</td>
+        </tr>
+        <tr>
+          <td>Type</td>
+          <td><span class="mono">PLAIN = 0x02</span></td>
+          <td>Unencrypted broadcast/cleartext (used for local discovery, <span class="mono">rnstransport.path.request</span>, and <span class="mono">rnstransport.tunnel.synthesize</span>). Identity must be <span class="mono">None</span>!</td>
+        </tr>
+        <tr>
+          <td>Type</td>
+          <td><span class="mono">LINK = 0x03</span></td>
+          <td>Wire destination-type flag used when a packet belongs to an active Link tunnel (<span class="mono">link_id</span> acts as address hash).</td>
+        </tr>
+        <tr>
+          <td>Direction</td>
+          <td><span class="mono">IN = 0x11</span></td>
+          <td>Local receiving endpoint owned by this node. Registers with Transport to receive packets and optionally emit Announces.</td>
+        </tr>
+        <tr>
+          <td>Direction</td>
+          <td><span class="mono">OUT = 0x12</span></td>
+          <td>Remote sending handle targeting someone else's Identity (<span class="mono">PLAIN</span> or recalled <span class="mono">SINGLE</span>). Cannot emit Announces.</td>
+        </tr>
+        <tr>
+          <td>Proof Strategy</td>
+          <td><span class="mono">PROVE_NONE = 0x21</span> / <span class="mono">PROVE_APP = 0x22</span> / <span class="mono">PROVE_ALL = 0x23</span></td>
+          <td><span class="mono">NONE</span> never sends receipts; <span class="mono">APP</span> runs a user callback returning boolean; <span class="mono">ALL</span> automatically sends signed delivery proofs for every valid inbound packet.</td>
+        </tr>
+        <tr>
+          <td>Request ACL</td>
+          <td><span class="mono">ALLOW_NONE = 0x00</span> / <span class="mono">ALLOW_ALL = 0x01</span> / <span class="mono">ALLOW_LIST = 0x02</span></td>
+          <td>Controls who can invoke RPC path handlers over a Link (using <span class="mono">link.get_remote_identity().hash</span> when <span class="mono">ALLOW_LIST</span>).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Exact Address Derivation Formula</h2>
+    <ol>
+      <li>Validate inputs: <span class="mono">app_name</span> must NOT contain dots (<span class="mono">.</span>), and no <span class="mono">aspect</span> string may contain dots (<span class="mono">.</span>). If type is <span class="mono">PLAIN</span>, <span class="mono">identity</span> MUST be absent.</li>
+      <li>Join full name in UTF-8: <span class="mono">full_name = app_name</span> (plus <span class="mono">"." + aspect</span> for each aspect, without identity).</li>
+      <li>Compute <span class="mono">name_hash = SHA-256(utf8(full_name))[:10]</span> (exact 10 bytes).</li>
+      <li>If <span class="mono">identity</span> exists, concatenate <span class="mono">addr_hash_material = name_hash (10B) || identity.hash (16B)</span> (26 bytes total). If <span class="mono">PLAIN</span>, <span class="mono">addr_hash_material = name_hash (10B)</span> only.</li>
+      <li>Compute final 16-byte address: <span class="mono">destination.hash = SHA-256(addr_hash_material)[:16]</span>.</li>
+    </ol>
+
+    <h2>Exact Announce Payload Layout</h2>
+    <p>Only an <span class="mono">IN</span> destination of type <span class="mono">SINGLE</span> (with an Identity) can emit an Announce packet. Bytes are concatenated in this exact order:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Byte Range</th>
+          <th>Field</th>
+          <th>Exact Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">0 .. 64</span></td>
+          <td><span class="mono">public_key</span> (64B)</td>
+          <td><span class="mono">X25519 pub (32B) || Ed25519 pub (32B)</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">64 .. 74</span></td>
+          <td><span class="mono">name_hash</span> (10B)</td>
+          <td>First 10 bytes of <span class="mono">SHA-256(full_name)</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">74 .. 84</span></td>
+          <td><span class="mono">random_blob</span> (10B)</td>
+          <td>5 random bytes <span class="mono">[0:5]</span> + 5-byte big-endian Unix emission timestamp in seconds <span class="mono">[5:10]</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">84 .. 116</span> (optional)</td>
+          <td><span class="mono">ratchet_pub</span> (32B)</td>
+          <td>Present ONLY when destination ratchets are enabled; if present, set packet <span class="mono">context_flag = 1</span>, else <span class="mono">0</span>.</td>
+        </tr>
+        <tr>
+          <td>Next <span class="mono">64B</span></td>
+          <td><span class="mono">signature</span> (64B)</td>
+          <td>Ed25519 signature over <span class="mono">dest_hash (16B) || public_key (64B) || name_hash (10B) || random_blob (10B) || [ratchet_pub] || full_app_data_with_ext</span>.</td>
+        </tr>
+        <tr>
+          <td>Remaining bytes</td>
+          <td><span class="mono">app_data [+ ext_payload]</span></td>
+          <td>Optional user <span class="mono">app_data</span>, followed (when stamps are enabled) by 18 bytes: <span class="mono">[0xC1, ext_flags (0x00)] || stamp (14B) || link_cost (2B fp)</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Forward-Secret Ratchets &amp; Stamp Timing Constants</h2>
+    <ul>
+      <li><strong><span class="mono">RATCHET_COUNT = 512</span>:</strong> Keep up to 512 recent ratchet private keys (newest at index 0) persisted atomically as signed msgpack encrypted under the identity's own static X25519 key!</li>
+      <li><strong><span class="mono">RATCHET_INTERVAL = 1800</span> seconds (30 minutes):</strong> Minimum age before rotating a fresh X25519 ratchet key on announce emission.</li>
+      <li><strong>16-Byte Path Response Cache:</strong> When answering a Path Request carrying a <span class="mono">tag</span>, cache the built announce blob under that tag so duplicate Path Requests return consistent bytes with <span class="mono">context = PATH_RESPONSE (0x0B)</span>.</li>
+      <li><strong>2-Byte Link Cost Format:</strong> Inside the 18-byte announce extension payload, <span class="mono">ext_payload[16] = cost_fp_low_byte</span> and <span class="mono">ext_payload[17] = cost_fp_high_byte</span> (note little-endian swap of the 2-byte fixed-point cost: <span class="mono">bytes([cost_bytes[1], cost_bytes[0]])</span>).</li>
+    </ul>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never allow dots inside <span class="mono">app_name</span> or any <span class="mono">aspect</span>; dots are strictly separators between segments.</li>
+        <li>Never pack an <span class="mono">ANNOUNCE</span> whose raw length exceeds <span class="mono">MTU - 16 = 484</span> bytes under <span class="mono">HEADER_1</span>, because Transport relays must insert a 16-byte <span class="mono">transport_id</span> without breaching the 500-byte global MTU.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./identity.html">&larr; Identity</a>
+      <a href="./packet.html">Next: Packet &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Identity — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./reticulum.html">&larr; Reticulum</a>
+        <a href="./destination.html">Next: Destination &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / identity.html · Source: RNS/Identity.py</p>
+    <h1>Identity</h1>
+    <p class="lead">
+      Imagine having a special secret padlock key AND a personal wax stamp that nobody else on Earth can copy. You do not ask any company for a username or phone number—you simply hand out your public lock and stamp picture so anyone can lock messages to you and check that letters really came from you.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      In Reticulum, an <strong>Identity</strong> proves who a node or person is using math instead of central servers. Every Identity bundles two completely separate elliptic-curve keypairs side by side: one for locking secrets (X25519) and one for signing wax seals (Ed25519). Its 16-byte hash becomes its unique permanent badge across the entire planet.
+    </p>
+
+    <h2>Exact Key &amp; Hash Sizes</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Field / Constant</th>
+          <th>Exact Size</th>
+          <th>Layout &amp; Derivation</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Private Key Material</td>
+          <td><span class="mono">64</span> bytes (<span class="mono">512</span> bits)</td>
+          <td>Bytes <span class="mono">[0..32]</span> = X25519 encryption private scalar; Bytes <span class="mono">[32..64]</span> = Ed25519 signing private seed.</td>
+        </tr>
+        <tr>
+          <td>Public Key Material (<span class="mono">KEYSIZE</span>)</td>
+          <td><span class="mono">64</span> bytes (<span class="mono">512</span> bits)</td>
+          <td>Bytes <span class="mono">[0..32]</span> = X25519 public key (<span class="mono">pub_bytes</span>); Bytes <span class="mono">[32..64]</span> = Ed25519 verifying key (<span class="mono">sig_pub_bytes</span>). <strong>Order matters!</strong></td>
+        </tr>
+        <tr>
+          <td><span class="mono">full_hash(data)</span></td>
+          <td><span class="mono">32</span> bytes (<span class="mono">256</span> bits)</td>
+          <td>Standard SHA-256 digest of <span class="mono">data</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">truncated_hash(data)</span></td>
+          <td><span class="mono">16</span> bytes (<span class="mono">128</span> bits)</td>
+          <td>First 16 bytes (<span class="mono">[:16]</span>) of <span class="mono">SHA-256(data)</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">identity.hash</span></td>
+          <td><span class="mono">16</span> bytes</td>
+          <td><span class="mono">truncated_hash(public_key_64_bytes)</span>. Also encoded as 32 lowercase hex characters (<span class="mono">hexhash</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">NAME_HASH_LENGTH</span></td>
+          <td><span class="mono">10</span> bytes (<span class="mono">80</span> bits)</td>
+          <td>First 10 bytes of <span class="mono">SHA-256(utf8(full_destination_name))</span> used inside Announce packets.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">SIGLENGTH</span></td>
+          <td><span class="mono">64</span> bytes (<span class="mono">512</span> bits)</td>
+          <td>Ed25519 signature output over message bytes.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">TOKEN_OVERHEAD</span></td>
+          <td><span class="mono">48</span> bytes</td>
+          <td>16B random IV + 32B HMAC-SHA256 authentication tag (before PKCS7 padding bytes).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">RATCHET_EXPIRY</span></td>
+          <td><span class="mono">2,592,000</span> seconds (30 days)</td>
+          <td>Age after which stale remembered peer ratchets may be purged by Transport maintenance.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">EXTPAYLOADMARKER</span></td>
+          <td><span class="mono">0xC1</span></td>
+          <td>Fixed marker byte separating optional <span class="mono">app_data</span> from trailing Proof-of-Work Stamp extension fields inside Announces.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>How Identity Encryption Works (Static &amp; Ephemeral X25519 + HKDF + Token)</h2>
+    <p>When someone sends an encrypted single-packet message to an Identity (for a <span class="mono">SINGLE</span> destination), nobody—not even relays holding the receiver's public key—can decrypt it, and every single packet uses a brand-new temporary key:</p>
+    <ol>
+      <li><strong>Generate Ephemeral Keypair:</strong> Sender creates a fresh one-time 32-byte X25519 private/public keypair (<span class="mono">ephemeral_prv</span>, <span class="mono">ephemeral_pub</span>).</li>
+      <li><strong>Select Receiver Encryption Key:</strong> If the sender previously heard an Announce containing a fresh 32-byte ratchet public key for that destination, use that <span class="mono">ratchet_pub</span> as target key; otherwise fall back to the identity's static 32-byte <span class="mono">pub_bytes</span>.</li>
+      <li><strong>Diffie-Hellman Agreement:</strong> Compute 32-byte <span class="mono">shared_key = X25519(ephemeral_prv, target_pub)</span>.</li>
+      <li><strong>Stretch via HKDF-SHA256:</strong> Derive 64 bytes: <span class="mono">derived_key = HKDF(length=64, ikm=shared_key, salt=identity.hash (16B), info=empty)</span>.</li>
+      <li><strong>Encrypt with Token:</strong> Encrypt plaintext using <span class="mono">Token(derived_key)</span> (AES-256-CBC + PKCS7 + HMAC-SHA256; see <a href="../crypto/token-aes-hmac.html">Token</a>).</li>
+      <li><strong>Assemble Ciphertext:</strong> Wire output = <span class="mono">ephemeral_pub (32B) || token_ciphertext</span>.</li>
+    </ol>
+
+    <h3>Decryption &amp; Ratchet Order on Receiver</h3>
+    <ol>
+      <li>Ensure incoming ciphertext is at least 32 bytes (<span class="mono">ephemeral_pub = ciphertext[:32]</span>, <span class="mono">vault = ciphertext[32:]</span>).</li>
+      <li>If ratchets are enabled on the destination, try decrypting using the receiver's stored ratchet private keys from newest to oldest first (<span class="mono">shared_key = X25519(ratchet_prv, ephemeral_pub)</span>, same HKDF salt <span class="mono">identity.hash</span>). Notice a matching HMAC tag confirms the right ratchet key!</li>
+      <li>If no ratchet worked (and <span class="mono">enforce_ratchets</span> is false), fall back to the receiver's static X25519 private key <span class="mono">prv</span>.</li>
+      <li>Discard <span class="mono">ephemeral_pub</span> and temporary shared secrets immediately after decrypting.</li>
+    </ol>
+
+    <h2>Announce Validation &amp; Anti-Collision Rule</h2>
+    <p>Every incoming Announce packet goes through strict <span class="mono">Identity.validate_announce</span> verification before any route or known key is saved:</p>
+    <ol>
+      <li>Split Announce data: <span class="mono">public_key (64B)</span>, <span class="mono">name_hash (10B)</span>, <span class="mono">random_hash (10B)</span>, optional <span class="mono">ratchet (32B if packet.context_flag == 1)</span>, <span class="mono">signature (64B)</span>, and remaining optional <span class="mono">app_data</span> (which may end with an 18-byte stamp extension payload).</li>
+      <li>Compute <span class="mono">expected_hash = truncated_hash(name_hash (10B) || truncated_hash(public_key) (16B))</span>. Note carefully: inside Announce packets you do <strong>not</strong> know the plain text name string, so you re-derive the destination hash from <span class="mono">name_hash + identity.hash</span>!</li>
+      <li>Verify <span class="mono">expected_hash == packet.destination_hash</span>. Drop immediately if mismatched.</li>
+      <li>Construct <span class="mono">signed_data = packet.destination_hash || public_key || name_hash || random_hash || ratchet || raw_app_data</span> (including any trailing stamp extension bytes). Verify Ed25519 <span class="mono">signature</span> against <span class="mono">public_key[32:64]</span>.</li>
+      <li><strong>Anti-Hijack Check:</strong> Look up <span class="mono">packet.destination_hash</span> in <span class="mono">known_destinations</span>. If a public key is already recorded and <span class="mono">stored_public_key != announced_public_key</span>, REJECT the announce permanently to prevent key-collision spoofing!</li>
+      <li>Extract optional <span class="mono">app_data</span> and validate any <span class="mono">0xC1</span> stamp extension payload against destination/network rules, then persist the recalled identity and any <span class="mono">ratchet</span> key.</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never swap the order of the 64-byte public key: X25519 is ALWAYS bytes <span class="mono">[0..32]</span> and Ed25519 is ALWAYS bytes <span class="mono">[32..64]</span>.</li>
+        <li>Never overwrite an existing <span class="mono">known_destinations[dest_hash]</span> entry if its 64-byte public key differs.</li>
+        <li>Never pass a truncated or unhashed shared secret straight into AES without HKDF using <span class="mono">identity.hash</span> as salt.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./reticulum.html">&larr; Reticulum Orchestrator</a>
+      <a href="./destination.html">Next: Destination &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

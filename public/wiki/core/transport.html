@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transport — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./packet.html">&larr; Packet</a>
+        <a href="./link.html">Next: Link &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / transport.html · Source: RNS/Transport.py</p>
+    <h1>Transport</h1>
+    <p class="lead">
+      Imagine passing a note through a huge playground without a master map. Nobody knows the whole playground, yet every kid writes down one sticky note whenever they hear someone shout an Announce: "To reach Sam, hand the note to Maya, 3 hops away." Later, when you hand Transport a letter for Sam, it only checks that sticky note and passes the letter one step closer.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      Transport is the routing brain and packet dispatcher. It enforces network-wide bandwidth limits on announces, translates packets between local links and multi-hop relays (<span class="mono">HEADER_1</span> &harr; <span class="mono">HEADER_2</span>), remembers return routes for delivery proofs and Link tunnels, verifies IFAC network access tags, answers Path Requests, and negotiates Point-to-Point Tunnels.
+    </p>
+
+    <h2>Exact Routing Tables &amp; Timeouts</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Table Name</th>
+          <th>Keyed By</th>
+          <th>Exact Stored Data &amp; Expiration</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">path_table</span></td>
+          <td>16B <span class="mono">destination_hash</span></td>
+          <td>Timestamp, next-hop 16B relay ID, hop count, expire timestamp, random_blobs list (max 64 in RAM / 32 persisted), receiving interface, announce packet hash. Expires after <span class="mono">PATH_TIMEOUT = 604,800s</span> (7 days; 24h for AP paths; 6h for Roaming paths; 1.75h/12m for unused linger).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">reverse_table</span></td>
+          <td>16B truncated <span class="mono">packet_hash</span></td>
+          <td>Inbound interface, outbound interface, creation timestamp. Used to bounce non-Link <span class="mono">PROOF</span> packets back along the exact path. Expires after <span class="mono">REVERSE_TIMEOUT = 180s</span> (3 minutes).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">link_table</span></td>
+          <td>16B <span class="mono">link_id</span></td>
+          <td>Next-hop inbound timestamp, next_hop_transport_id, next_hop_interface, remaining_hops, receiving_interface, hops, destination_hash, validated flag, proof_timeout. Relays <span class="mono">LRPROOF</span>, <span class="mono">LRRTT</span>, and <span class="mono">DATA</span> in both directions. Expires after <span class="mono">LINK_TIMEOUT = 900s</span> (<span class="mono">STALE_TIME * 1.25</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">announce_table</span></td>
+          <td>16B <span class="mono">destination_hash</span></td>
+          <td>Timestamp, retransmit_timeout, retries (up to <span class="mono">PATHFINDER_R = 1</span>, grace <span class="mono">PATHFINDER_G = 5s</span>, random window <span class="mono">PATHFINDER_RW = 0.5s</span>), received_from, hops, packet, local_rebroadcasts (max 2), block_rebroadcasts.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">tunnels</span></td>
+          <td>32B <span class="mono">tunnel_id</span></td>
+          <td>Synthesized tunnel ID, interface, paths map, expire timestamp (<span class="mono">TUNNEL_TIMEOUT = 28,800s</span> / 8 hours; <span class="mono">TUNNEL_RECONNECT_WINDOW = 600s</span>).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>IFAC Packet Masking &amp; Unmasking (Wire Exact)</h2>
+    <p>When an interface defines an IFAC access key (<span class="mono">ifac_identity</span> and <span class="mono">ifac_key</span> derived from <span class="mono">ifac_netname</span> + <span class="mono">ifac_netkey</span>):</p>
+    <ul>
+      <li><strong>Outbound:</strong> Compute <span class="mono">ifac = ifac_identity.sign(raw)[-ifac_size:]</span> (trailing bytes of 64B Ed25519 signature). Generate <span class="mono">mask = HKDF(len(raw) + ifac_size, ikm=ifac, salt=ifac_key, context=None)</span>. Build <span class="mono">new_raw = [raw[0] | 0x80, raw[1]] + ifac + raw[2:]</span>. XOR bytes <span class="mono">[0, 1]</span> and <span class="mono">[2 + ifac_size .. end]</span> with <span class="mono">mask</span> (leaving the <span class="mono">ifac</span> tag itself unmasked!), and ensure bit 7 (<span class="mono">0x80</span>) of byte 0 stays set.</li>
+      <li><strong>Inbound:</strong> If <span class="mono">raw[0] &amp; 0x80 == 0</span> and interface requires IFAC, drop packet! Otherwise read <span class="mono">ifac = raw[2 : 2 + ifac_size]</span>, regenerate identical <span class="mono">mask = HKDF(len(raw), ikm=ifac, salt=ifac_key)</span>, XOR header bytes <span class="mono">[0, 1]</span> and body <span class="mono">[2 + ifac_size .. end]</span> back to plaintext, clear bit 7 (<span class="mono">byte0 &amp; 0x7F</span>), strip <span class="mono">ifac</span>, and verify <span class="mono">ifac == ifac_identity.sign(unmasked_raw)[-ifac_size:]</span>.</li>
+    </ul>
+
+    <h2>Inbound Packet Dispatch Order</h2>
+    <ol>
+      <li>If interface has <span class="mono">ifac_identity</span>, require and validate IFAC first; drop silent/violation if invalid.</li>
+      <li>Drop if <span class="mono">len(raw) &lt;= 2</span> or <span class="mono">packet.hops &gt;= 128</span> (<span class="mono">PATHFINDER_M</span>).</li>
+      <li>Unless it is a <span class="mono">PATH_RESPONSE</span> or local client traffic where caching allows, check <span class="mono">packet_hashlist</span>: if <span class="mono">packet_hash</span> was already seen recently, drop immediately!</li>
+      <li><strong>HEADER_2 Relay Rule:</strong> If Transport is enabled, <span class="mono">header_type == 1</span>, and <span class="mono">transport_id == Transport.identity.hash</span>:
+        <ul>
+          <li>Look up <span class="mono">path_table[destination_hash]</span>. Increment <span class="mono">hops</span> by 1.</li>
+          <li>If next hop has <span class="mono">hops &gt; 1</span>, overwrite <span class="mono">transport_id</span> with <span class="mono">next_hop</span> and transmit as <span class="mono">HEADER_2</span>.</li>
+          <li>If next hop is direct (<span class="mono">hops == 1</span> or local interface), strip <span class="mono">transport_id</span>, set <span class="mono">header_type = HEADER_1</span> and <span class="mono">transport_type = BROADCAST</span>!</li>
+          <li>If packet is <span class="mono">LINKREQUEST</span>, ALSO insert an entry in <span class="mono">link_table[link_id]</span>. If <span class="mono">DATA</span> or <span class="mono">LINKREQUEST</span> expects a non-Link proof, save an entry in <span class="mono">reverse_table</span>.</li>
+        </ul>
+      </li>
+      <li><strong>Announce Deduplication:</strong> Validate signature &amp; stamp via <span class="mono">Identity.validate_announce</span>. Compare <span class="mono">random_blob</span> against stored blobs for this destination (reject duplicates), check <span class="mono">random_blob[5:10]</span> monotonic emission timestamp against older announces, pick superior path (fewer hops OR newer timestamp on stale/equal path), and schedule rebroadcast respecting the interface's <span class="mono">2%</span> bandwidth <span class="mono">announce_allowed_at</span> timer (<span class="mono">wait_time = packet_tx_time / 0.02</span>).</li>
+      <li><strong>Inbound Queues &amp; Prioritization:</strong> Route <span class="mono">TC_DATA (0)</span>, <span class="mono">TC_ANNOUNCE (1)</span>, <span class="mono">TC_PATH_REQUEST (2)</span>, <span class="mono">TC_INGRESS_LIMITED (3)</span> in strict numeric priority order.</li>
+    </ol>
+
+    <h2>Path Requests &amp; Tunnel Synthesis Wire Formats</h2>
+    <ul>
+      <li><strong>Path Request Destination:</strong> <span class="mono">PLAIN</span> destination <span class="mono">"rnstransport.path.request"</span>. Payload = <span class="mono">target_dest_hash (16B) || requestor_transport_id (16B) || random_tag (16B) || [0xC1, 0x00 || 32B PR Stamp]</span>. Minimum interval <span class="mono">PATH_REQUEST_MI = 20s</span>, timeout <span class="mono">15s</span>, grace <span class="mono">0.4s</span> (+ <span class="mono">1.5s</span> on Roaming interfaces).</li>
+      <li><strong>Tunnel Synthesis Destination:</strong> <span class="mono">PLAIN</span> destination <span class="mono">"rnstransport.tunnel.synthesize"</span>. Payload = <span class="mono">public_key (64B) || interface_hash (32B) || random_hash (16B) || signature (64B) || umsgpack(ext_info)</span> where <span class="mono">tunnel_id = SHA-256(public_key || interface_hash)</span>. Carries <span class="mono">TRANSPORT_IMPL, TRANSPORT_VERS, TRANSPORT, DST_COST, PR_COST</span>.</li>
+    </ul>
+
+    <h2>Interface-Mode Announce Propagation &amp; Path Discovery Matrix</h2>
+    <p>
+      Not every interface should flood every announce across every network boundary. When Transport decides whether an announce learned from a <strong>Source Interface</strong> (rows) may rebroadcast onto an outbound <strong>Destination Interface</strong> (columns), follow this exact table from <span class="mono">Transport.py</span> and the official manual (<span class="mono">MODE_POINT_TO_POINT</span> behaves identically to <span class="mono">MODE_FULL</span>; <span class="mono">announces_from_internal</span> / <span class="mono">announces_to_internal</span> default flags override Internal rules when explicitly configured):
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Source &darr; / Dest &rarr;</th>
+          <th>Full (<span class="mono">0x01</span>)</th>
+          <th>Gateway (<span class="mono">0x06</span>)</th>
+          <th>Access Point (<span class="mono">0x03</span>)</th>
+          <th>Boundary (<span class="mono">0x05</span>)</th>
+          <th>Internal (<span class="mono">0x07</span>)</th>
+          <th>Roaming (<span class="mono">0x04</span>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Full / Point-to-Point</strong></td><td>Allow</td><td>Allow</td><td><strong>Block</strong></td><td>Allow</td><td>Allow</td><td>Allow</td></tr>
+        <tr><td><strong>Gateway</strong></td><td>Allow</td><td>Allow</td><td><strong>Block</strong></td><td>Allow</td><td>Allow</td><td>Allow</td></tr>
+        <tr><td><strong>Access Point</strong></td><td>Allow</td><td>Allow</td><td><strong>Block</strong></td><td>Allow</td><td>Allow</td><td>Allow</td></tr>
+        <tr><td><strong>Boundary</strong></td><td>Allow</td><td>Allow</td><td><strong>Block</strong></td><td>Allow</td><td><strong>Block</strong></td><td><strong>Block</strong></td></tr>
+        <tr><td><strong>Internal</strong></td><td><strong>Block</strong> (default)</td><td><strong>Block</strong> (default)</td><td><strong>Block</strong></td><td>Allow (if <span class="mono">to_internal</span>) / Block</td><td>Allow</td><td><strong>Block</strong></td></tr>
+        <tr><td><strong>Roaming</strong></td><td>Allow</td><td>Allow</td><td><strong>Block</strong></td><td><strong>Block</strong></td><td>Allow</td><td><strong>Block</strong></td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>Instance-Local Destinations Bypass Filters:</strong> Locally created destinations on this node are always allowed out on <span class="mono">Boundary</span>, <span class="mono">Roaming</span>, <span class="mono">Internal</span>, and <span class="mono">Full</span> interfaces (still blocked only on outbound <span class="mono">Access Point</span> unless explicitly targeted).</li>
+      <li><strong>Path Discovery &amp; Expiration by Interface Mode:</strong> Automatic recursive path discovery runs for requests arriving on <span class="mono">DISCOVER_PATHS_FOR = [MODE_ACCESS_POINT, MODE_GATEWAY, MODE_ROAMING, MODE_INTERNAL]</span>, and on <span class="mono">MODE_BOUNDARY</span> searches only across <span class="mono">BOUNDARY_SEARCH_MODES = [MODE_BOUNDARY, MODE_GATEWAY]</span>. Path lifetimes tighten by mobility: <span class="mono">Full = 7 days</span> (<span class="mono">604,800s</span>), <span class="mono">Access Point = 24 hours</span> (<span class="mono">86,400s</span>), <span class="mono">Roaming = 6 hours</span> (<span class="mono">21,600s</span>).</li>
+    </ul>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never forward a packet whose <span class="mono">hops</span> reaches <span class="mono">128</span> (<span class="mono">PATHFINDER_M</span>).</li>
+        <li>Never rebroadcast an announce immediately over an interface before <span class="mono">announce_allowed_at</span> expires—slow LoRa networks collapse without the strict 2% bandwidth cap.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./packet.html">&larr; Packet</a>
+      <a href="./link.html">Next: Link &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

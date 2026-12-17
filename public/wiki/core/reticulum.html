@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reticulum Orchestrator — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="../ai-start.html">AI Start</a>
+        <a href="./identity.html">Next: Identity &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / reticulum.html · Source: RNS/Reticulum.py</p>
+    <h1>Reticulum Orchestrator</h1>
+    <p class="lead">
+      Imagine five different apps on your computer—a chat app, a file sender, and a weather sensor—all wanting to talk through one LoRa radio plugged into your USB port. If every app grabbed the USB cable at once, they would crash into each other. Reticulum solves this by starting one head post office in the background called the Shared Instance, and letting every app plug into it quietly.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      The Reticulum orchestrator is the single singleton controller that wakes up the node. It decides whether this process owns hardware interfaces directly (either as a <strong>Shared Instance</strong> or <strong>Standalone Instance</strong>) or connects as a client to an already-running local Shared Instance. It also locks in the universal size constants (like the 500-byte maximum packet size) so a fast fiber-optic server and a slow tiny LoRa radio always agree on how big a packet can be.
+    </p>
+
+    <h2>Exact Global Wire Constants</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Exact Value</th>
+          <th>What It Means &amp; Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">MTU</span></td>
+          <td><span class="mono">500</span> bytes</td>
+          <td>Maximum packet size everywhere across the global mesh. Every physical interface must carry at least 500 raw bytes.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">TRUNCATED_HASHLENGTH</span></td>
+          <td><span class="mono">128</span> bits (<span class="mono">16</span> bytes)</td>
+          <td>Length of every destination address hash, identity hash, packet hash, and transport hop ID.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">HEADER_MINSIZE</span></td>
+          <td><span class="mono">19</span> bytes</td>
+          <td>Flags (1B) + Hops (1B) + Destination Hash (16B) + Context (1B).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">HEADER_MAXSIZE</span></td>
+          <td><span class="mono">35</span> bytes</td>
+          <td>Header Min (19B) + Transport Relay ID (16B) used when routing across Transport hops.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">IFAC_MIN_SIZE</span></td>
+          <td><span class="mono">1</span> byte</td>
+          <td>Reserved minimum IFAC access-code allowance subtracted from plaintext MDU calculations.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MDU</span> (Packet)</td>
+          <td><span class="mono">464</span> bytes</td>
+          <td><span class="mono">500 - 35 - 1 = 464</span> bytes max plaintext inside a plain/raw packet leaving room for Transport header expansion.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">LINK_MTU_DISCOVERY</span></td>
+          <td><span class="mono">true</span> (default)</td>
+          <td>Allows upgraded Links to negotiate larger than 500B payloads when every hop interface supports higher HW_MTU.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">ANNOUNCE_CAP</span></td>
+          <td><span class="mono">2</span> (%)</td>
+          <td>Maximum percentage of an interface's bitrate allowed for transmitting announces at any moment.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_QUEUED_ANNOUNCES</span></td>
+          <td><span class="mono">4096</span></td>
+          <td>Maximum pending announces buffered per interface before excess announces are dropped.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">QUEUED_ANNOUNCE_LIFE</span></td>
+          <td><span class="mono">10800</span> seconds (3 hours)</td>
+          <td>Maximum age of a queued outbound announce before it expires unsent.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">DEFAULT_PER_HOP_TIMEOUT</span></td>
+          <td><span class="mono">6</span> seconds</td>
+          <td>Base timeout budget per hop used for receipts, path lookups, and Link establishment.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">DEFAULT_LOCAL_PORT</span></td>
+          <td><span class="mono">37428</span></td>
+          <td>Default TCP loopback port (or abstract Unix domain socket path <span class="mono">\0rns/default</span>) for Local Interface packet IPC.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">DEFAULT_CONTROL_PORT</span></td>
+          <td><span class="mono">37429</span></td>
+          <td>Default TCP loopback / Unix abstract socket port for authenticated Shared Instance RPC control queries.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Directory Layout &amp; Startup Flow</h2>
+    <p>When booting, Reticulum resolves its configuration directory in this exact order: explicit argument, <span class="mono">/etc/reticulum</span> (if present with config), <span class="mono">~/.config/reticulum</span>, or <span class="mono">~/.reticulum</span>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Directory / File</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">&lt;configdir&gt;/config</span></td>
+          <td>INI-style ConfigObj text file holding <span class="mono">[reticulum]</span>, <span class="mono">[logging]</span>, and <span class="mono">[interfaces]</span> sections.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">&lt;configdir&gt;/storage/</span></td>
+          <td>Persistent transport identity (<span class="mono">transport_identity</span>), known destinations SQLite/file store, ratchets, packet hashlist, and I2P keys (<span class="mono">storage/i2p/</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">&lt;configdir&gt;/storage/cache/</span></td>
+          <td>Cached announce payloads and resource temporary buffers.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">&lt;configdir&gt;/storage/resources/</span></td>
+          <td>In-progress incoming Resource data and metadata staging files.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Shared Instance vs Client vs Standalone Logic</h2>
+    <ol>
+      <li>Read <span class="mono">share_instance</span> (default <span class="mono">Yes</span>), <span class="mono">shared_instance_type</span> (<span class="mono">unix</span> default on Linux/Android if supported, else <span class="mono">tcp</span>), <span class="mono">shared_instance_port</span> (<span class="mono">37428</span>), and <span class="mono">instance_control_port</span> (<span class="mono">37429</span>).</li>
+      <li>First try binding a <span class="mono">LocalServerInterface</span> on port <span class="mono">37428</span> (or Unix abstract socket <span class="mono">\0rns/&lt;instance_name&gt;</span>). If binding succeeds, this process becomes the <strong>Shared Instance Master</strong>: it loads all configured hardware/network interfaces, starts the Transport worker loops, and opens the RPC listener on port <span class="mono">37429</span>.</li>
+      <li>If port <span class="mono">37428</span> is already bound by another process, instead connect as a <strong>Shared Instance Client</strong> via <span class="mono">LocalClientInterface</span> and do NOT open hardware/network interfaces.</li>
+      <li>If <span class="mono">require_shared_instance</span> was requested by a tool and binding succeeded (meaning no daemon was running), refuse to become master and error cleanly.</li>
+      <li>If <span class="mono">share_instance = No</span>, boot as a <strong>Standalone Instance</strong> owning its own hardware/network interfaces without opening a local IPC server.</li>
+    </ol>
+
+    <h2>Shared Instance RPC Protocol (Port 37429)</h2>
+    <p>
+      Diagnostic utilities (<span class="mono">rnstatus</span>, <span class="mono">rnpath</span>, <span class="mono">rncp</span>) talk to the Master Daemon on the control port using length-prefixed MessagePack frames authenticated by an HMAC-challenged authkey: <span class="mono">rpc_key = full_hash(transport_identity.prv_bytes)</span> unless overridden by <span class="mono">rpc_key</span> in config. Every RPC request is a MessagePack map containing one command key:
+    </p>
+    <ul>
+      <li><strong>Read queries (<span class="mono">"get"</span>):</strong> <span class="mono">path_table</span> (optional <span class="mono">max_hops</span>), <span class="mono">interface_stats</span>, <span class="mono">rate_table</span>, <span class="mono">known_destinations</span>, <span class="mono">next_hop_if_name</span>, <span class="mono">next_hop</span>, <span class="mono">first_hop_timeout</span>, <span class="mono">lowest_interface_bitrate</span>, <span class="mono">medium_path_timeout</span>, <span class="mono">link_count</span>, <span class="mono">link_distribution</span>, <span class="mono">active_link_count</span>, <span class="mono">packet_rssi</span>, <span class="mono">packet_snr</span>, <span class="mono">packet_q</span>, <span class="mono">blackholed_identities</span>, <span class="mono">is_blackholed</span>.</li>
+      <li><strong>Interface management (<span class="mono">"manage"</span>):</strong> <span class="mono">attach_interface</span>, <span class="mono">detach_interface</span>, <span class="mono">reload_interface</span>.</li>
+      <li><strong>Routing drops (<span class="mono">"drop"</span>):</strong> <span class="mono">path</span> (by <span class="mono">destination_hash</span>), <span class="mono">all_via</span>, <span class="mono">announce_queues</span>.</li>
+      <li><strong>Blackhole updates:</strong> <span class="mono">blackhole_identity</span>, <span class="mono">unblackhole_identity</span>.</li>
+    </ul>
+
+    <h2>Key <span class="mono">[reticulum]</span> Config Options</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Config Key</th>
+          <th>Default</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">enable_transport</span></td><td><span class="mono">False</span></td><td>Enables packet relay forwarding, Path Table serving, and Transport ID generation.</td></tr>
+        <tr><td><span class="mono">share_instance</span></td><td><span class="mono">True</span></td><td>Controls Master Shared Instance server vs Standalone boot.</td></tr>
+        <tr><td><span class="mono">instance_name</span></td><td><span class="mono">default</span></td><td>Selects Unix socket name when sharing multiple isolated stacks on one host.</td></tr>
+        <tr><td><span class="mono">network_identity</span></td><td>None (uses Transport)</td><td>Optional separate Identity path for signing IFAC / Discovery / Path announcements.</td></tr>
+        <tr><td><span class="mono">panic_on_interface_error</span></td><td><span class="mono">False</span></td><td>Exits immediately on boot if any configured interface fails hardware initialization.</td></tr>
+        <tr><td><span class="mono">respond_to_probes</span></td><td><span class="mono">False</span></td><td>Answers ping probes from <span class="mono">rnprobe</span> on a well-known probe destination.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-good">
+      <span class="box-title">AI Builder Rules</span>
+      <ul>
+        <li>Always load and persist <span class="mono">storage/transport_identity</span> once on first boot if <span class="mono">enable_transport</span> is on, so intermediate relay hashes survive restarts.</li>
+        <li>Expose clean Master Daemon vs Shared Client boot behavior so local apps share one hardware radio daemon seamlessly.</li>
+      </ul>
+    </div>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never allow <span class="mono">MTU = 500</span> to silently drift upward—wire compatibility across LoRa and TCP nodes depends on 500B packets fitting everywhere.</li>
+        <li>Never open hardware interfaces (USB RNode, serial, server sockets) inside a Shared Instance Client process when an active Master Daemon already owns port <span class="mono">37428</span>.</li>
+        <li>Never expose the Local Interface (<span class="mono">37428</span>) or RPC control port (<span class="mono">37429</span>) on public network interfaces.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="../ai-start.html">&larr; AI Start Guide</a>
+      <a href="./identity.html">Next: Identity &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

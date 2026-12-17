@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resolver — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./discovery.html">&larr; Discovery</a>
+        <a href="./test-vectors.html">Next: Test Vectors &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / resolver.html · Source: RNS/Resolver.py</p>
+    <h1>Resolver</h1>
+    <p class="lead">
+      Right now in pure Reticulum, every friend's address looks like a long random hex badge. Resolver is an intentionally empty hook slot saved inside the core engine for future human-friendly naming systems—just like leaving a clean reserved space in a toolbox before buying the wrench.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      In official <span class="mono">RNS/Resolver.py</span>, <span class="mono">Resolver.resolve_identity(full_name)</span> simply returns nothing (<span class="mono">None</span>) with a placeholder hook. It exists strictly so higher layers or future specifications can plug in decentralized identity naming without breaking core cryptographic destination routing.
+    </p>
+
+    <div class="box-good">
+      <span class="box-title">AI Builder Rule</span>
+      Keep Resolver as an empty clean interface stub returning <span class="mono">None</span> in pure RNS core. Never invent a centralized HTTP or DNS lookup inside core Resolver!
+    </div>
+
+    <div class="footer-nav">
+      <a href="./discovery.html">&larr; Discovery</a>
+      <a href="./test-vectors.html">Next: Known-Good Test Vectors &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

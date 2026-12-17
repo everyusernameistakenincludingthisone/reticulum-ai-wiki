@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pipe Interface — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./serial-kiss.html">&larr; Serial &amp; KISS</a>
+        <a href="./i2p.html">Next: I2P Interface + Setup &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / pipe.html · Source: RNS/Interfaces/PipeInterface.py</p>
+    <h1>Pipe Interface</h1>
+    <p class="lead">
+      Imagine plugging ANY external program—like a laser link driver, an acoustic modem, or an encrypted SSH pipe—straight into Reticulum without writing new networking code inside the core! Pipe Interface launches that child command and passes HDLC-framed packets back and forth through standard input and standard output, like slipping notes under a door.
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>Pipe Interface</strong> lets Reticulum ride across arbitrary user-supplied CLI transports using standard Unix/OS process pipes (<span class="mono">stdin</span> for outbound packets, <span class="mono">stdout</span> for inbound packets).
+    </p>
+
+    <h2>Exact Wire Parameters &amp; Lifecycle</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Exact Specification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Framing</td><td>HDLC framing (<span class="mono">FLAG = 0x7E</span>, <span class="mono">ESC = 0x7D</span>, mask <span class="mono">0x20</span>). Flush child <span class="mono">stdin</span> immediately after writing each frame.</td></tr>
+        <tr><td><span class="mono">HW_MTU</span> &amp; Bitrate</td><td><span class="mono">1,064</span> bytes; default guessed bitrate = <span class="mono">1,000,000</span> bps; default IFAC = <span class="mono">8</span> bytes.</td></tr>
+        <tr><td>Process Management</td><td>Splits <span class="mono">command</span> safely via shell-style tokenization (<span class="mono">shlex</span>), spawns subprocess, reads <span class="mono">stdout</span> continuously, and respawns after <span class="mono">respawn_delay = 5</span> seconds if the child exits.</td></tr>
+        <tr><td>Config Keys</td><td><span class="mono">command</span> (required executable + arguments), <span class="mono">respawn_delay</span> (float seconds, default 5).</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>The child program MUST keep debug logs on <span class="mono">stderr</span>—printing text onto <span class="mono">stdout</span> corrupts the binary HDLC packet stream!</li>
+        <li>Do not buffer <span class="mono">stdin</span> writes without flushing; interactive Link RTT explodes if frames sit inside pipe buffers.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./serial-kiss.html">&larr; Serial &amp; KISS</a>
+      <a href="./i2p.html">Next: I2P Interface + Setup &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

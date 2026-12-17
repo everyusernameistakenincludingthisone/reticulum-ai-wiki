@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Built-In RNS Utilities — Core CLI Tools &amp; Wire Protocols</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="../interfaces/weave.html">&larr; Weave Interface</a>
+        <a href="../index.html">Wiki Index</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#utilities">utilities</a> / utilities.html · Source: RNS/Utilities/*</p>
+    <h1>Built-In RNS Utilities</h1>
+    <p class="lead">
+      Once your core Reticulum engine runs, you want simple terminal tools to check link signal bars, send test pings across five LoRa hops, copy files cleanly, or open a remote terminal shell—without needing any web browser at all. This page lists all 12 official RNS utilities plus the exact destination names, RPC paths, and Channel codes needed so your CLI tools talk cleanly to official Reticulum nodes.
+    </p>
+
+    <h2>Why These Utilities Exist</h2>
+    <p>
+      Pure RNS provides 12 lightweight command-line tools running over the core stack or Shared Instance daemon (<span class="mono">rnsd</span>). During <a href="../ai-start.html">AI Start</a>, ask the user which of these CLI tools to build alongside the engine.
+    </p>
+
+    <h2>All 12 Official Utilities Overview</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Tool</th>
+          <th>Primary Function</th>
+          <th>Core / Wire Layer Used</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">rnsd</span></td><td>Background daemon running the Shared Instance Master, all configured interfaces, and RPC control listener.</td><td><span class="mono">Reticulum</span>, Interfaces, Local IPC <span class="mono">37428/37429</span>.</td></tr>
+        <tr><td><span class="mono">rnstatus</span></td><td>Prints interface RX/TX bytes, bitrates, announce queues, RNode RSSI/SNR/battery, and Transport link counts.</td><td>Shared Instance RPC (<span class="mono">interface_stats</span>, <span class="mono">link_count</span>).</td></tr>
+        <tr><td><span class="mono">rnpath</span></td><td>Lists Path Table routes, drops paths (<span class="mono">-d</span> / <span class="mono">-D</span>), triggers Path Requests, and edits blackholed identities.</td><td>RPC <span class="mono">path_table</span>, <span class="mono">drop</span>, <span class="mono">blackhole_identity</span>.</td></tr>
+        <tr><td><span class="mono">rnprobe</span></td><td>Sends random-byte probe packets (<span class="mono">DEFAULT_PROBE_SIZE = 16</span> bytes, <span class="mono">DEFAULT_TIMEOUT = 12s</span>) and validates explicit 96B proofs for RTT/hops/SNR.</td><td><span class="mono">Packet</span> + <span class="mono">PacketReceipt</span> (requires responder <span class="mono">respond_to_probes</span>).</td></tr>
+        <tr><td><span class="mono">rnid</span></td><td>Creates 64B Identities, prints Destination hashes, encrypts/decrypts files (<span class="mono">Token</span>), signs/verifies files, and recalls known keys.</td><td><span class="mono">Identity</span>, <span class="mono">Destination</span>, <span class="mono">Token</span>.</td></tr>
+        <tr><td><span class="mono">rncp</span></td><td>Peer-to-peer file push &amp; pull over encrypted Links and Resources.</td><td>Destination <span class="mono">"rncp.receive"</span>, Link, Resource.</td></tr>
+        <tr><td><span class="mono">rnx</span></td><td>Executes single remote commands over Link RPC and returns exit status + stdout/stderr.</td><td>Destination <span class="mono">"rnx.execute"</span>, Link Request/Response.</td></tr>
+        <tr><td><span class="mono">rnsh</span></td><td>Full interactive remote PTY/shell session over Link Channel &amp; Buffer streams.</td><td>Destination <span class="mono">"rnsh"</span>, Channel opcodes <span class="mono">0xAC00..0xAC07</span>.</td></tr>
+        <tr><td><span class="mono">rngit</span></td><td>Decentralized Git remote push, fetch, fork, release, and repo management over Links &amp; Resources.</td><td>Destination <span class="mono">"git.repositories"</span>, RPC <span class="mono">/git/*</span> &amp; <span class="mono">/mgmt/*</span>.</td></tr>
+        <tr><td><span class="mono">rnodeconf</span></td><td>Flashes RNode firmware, reads/writes radio EEPROM calibration/display, and toggles TNC/BT modes.</td><td>KISS serial bootloader &amp; EEPROM commands.</td></tr>
+        <tr><td><span class="mono">rnpkg</span></td><td>Lightweight decentralized package install/fetch stub/helper over RNS.</td><td>Destination, Link, Resource.</td></tr>
+        <tr><td><span class="mono">rnir</span></td><td>Simple identity resolver CLI helper wired to the <span class="mono">Resolver</span> stub.</td><td><span class="mono">Identity</span>, <span class="mono">Resolver</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Exact On-The-Wire Utility Protocols (Interoperability Spec)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Utility</th>
+          <th>Destination Name</th>
+          <th>Exact Request Paths, MsgPack Payloads &amp; Channel Opcodes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">rncp</span></td>
+          <td><span class="mono">"rncp.receive"</span> (<span class="mono">SINGLE</span>)</td>
+          <td>
+            <strong>Send Push:</strong> Establish Link, call <span class="mono">link.identify(id)</span> if allowed-list auth enabled, then send <span class="mono">Resource</span> with MsgPack metadata <span class="mono">{"name": basename_utf8_bytes}</span>.<br />
+            <strong>Fetch Pull (<span class="mono">-f</span>):</strong> Call Link RPC path <span class="mono">"fetch_file"</span> with UTF-8 filename string. Listener replies <span class="mono">True</span> (then sends file Resource with <span class="mono">{"name": ...}</span>), <span class="mono">False</span> (not found), or <span class="mono">REQ_FETCH_NOT_ALLOWED</span> (fetch jail / disabled).
+          </td>
+        </tr>
+        <tr>
+          <td><span class="mono">rnx</span></td>
+          <td><span class="mono">"rnx.execute"</span> (<span class="mono">SINGLE</span>)</td>
+          <td>
+            Establish Link (and <span class="mono">link.identify(id)</span> unless <span class="mono">-n/--noid</span>). Call Link RPC path <span class="mono">"command"</span> carrying 5-element MsgPack array:<br />
+            <span class="mono">[command_utf8_bytes, timeout_or_null, stdout_limit_or_null, stderr_limit_or_null, stdin_bytes_or_null]</span>.<br />
+            Listener runs command and returns 8-element array:<br />
+            <span class="mono">[executed_bool, returncode_int, stdout_bytes, stderr_bytes, total_stdout_len, total_stderr_len, started_float, concluded_float]</span>.
+          </td>
+        </tr>
+        <tr>
+          <td><span class="mono">rnsh</span></td>
+          <td><span class="mono">"rnsh"</span> (<span class="mono">SINGLE</span>)</td>
+          <td>
+            Uses <span class="mono">Channel</span> messages with magic high byte <span class="mono">MSG_MAGIC = 0xAC</span> (<span class="mono">PROTOCOL_VERSION = 1</span>):<br />
+            <span class="mono">0xAC00 NoopMessage</span> (empty)<br />
+            <span class="mono">0xAC02 WindowSizeMessage</span>: MsgPack <span class="mono">[rows, cols, hpix, vpix]</span><br />
+            <span class="mono">0xAC03 ExecuteCommandMessage</span>: MsgPack <span class="mono">[cmdline_list, pipe_stdin, pipe_stdout, pipe_stderr, tcflags, term, rows, cols, hpix, vpix]</span><br />
+            <span class="mono">0xAC04 StreamDataMessage</span>: Buffer 2B header using <span class="mono">STREAM_ID_STDIN = 0</span>, <span class="mono">STDOUT = 1</span>, <span class="mono">STDERR = 2</span><br />
+            <span class="mono">0xAC05 VersionInfoMessage</span>: MsgPack <span class="mono">[sw_version_str, 1]</span><br />
+            <span class="mono">0xAC06 ErrorMessage</span>: MsgPack <span class="mono">[msg_str, fatal_bool, data_dict]</span><br />
+            <span class="mono">0xAC07 CommandExitedMessage</span>: MsgPack <span class="mono">return_code_int</span>.
+          </td>
+        </tr>
+        <tr>
+          <td><span class="mono">rngit</span></td>
+          <td><span class="mono">"git.repositories"</span> (<span class="mono">SINGLE</span>)</td>
+          <td>
+            Uses Link RPC paths:<br />
+            <span class="mono">/git/list</span>, <span class="mono">/git/fetch</span>, <span class="mono">/git/push</span>, <span class="mono">/git/create</span>, <span class="mono">/git/fork</span>, <span class="mono">/git/sync</span>, <span class="mono">/git/mirror</span>, <span class="mono">/git/delete</span>, <span class="mono">/mgmt/release</span>, <span class="mono">/mgmt/work</span>, <span class="mono">/mgmt/perms</span>.<br />
+            Large Git packfiles transfer cleanly as Link <span class="mono">Resource</span> objects.
+          </td>
+        </tr>
+        <tr>
+          <td>Shared IPC Control (<span class="mono">rnsd</span> / <span class="mono">rnstatus</span> / <span class="mono">rnpath</span>)</td>
+          <td>Control Port <span class="mono">37429</span> or <span class="mono">\0rns/&lt;name&gt;_ctrl</span></td>
+          <td>
+            In non-Python builds (Rust, Go, Kotlin), you can talk over <span class="mono">LocalInterface</span> (port <span class="mono">37428</span>) for packets directly; if you want your Rust/Go/Kotlin <span class="mono">rnstatus</span> to query an official Python <span class="mono">rnsd</span> daemon on port <span class="mono">37429</span>, implement Python's <span class="mono">multiprocessing.connection</span> 4-byte length-prefixed HMAC challenge-response (<span class="mono">authkey = SHA-256(transport_prv)</span>) + MessagePack RPC payloads documented in <a href="../core/reticulum.html">Reticulum Orchestrator</a>.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Do <strong>not</strong> accept unauthenticated commands in <span class="mono">rnx</span>, <span class="mono">rnsh</span>, or <span class="mono">rncp</span> by default—enforce <span class="mono">allowed_identities</span> using <span class="mono">ALLOW_LIST</span> + <span class="mono">link.identify()</span> unless the user explicitly passes no-auth flags!</li>
+        <li>Do <strong>not</strong> escape <span class="mono">fetch_jail</span> paths in <span class="mono">rncp</span> fetch mode—resolve canonical absolute paths and verify they stay strictly inside the configured jail directory.</li>
+        <li>Do <strong>not</strong> build an unrequested web frontend or HTTP API wrapper around these utilities; keep pure CLI behavior only.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="../interfaces/weave.html">&larr; Weave Interface</a>
+      <a href="../index.html">Back to Wiki Index</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

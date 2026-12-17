@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stamps — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./resource.html">&larr; Resource</a>
+        <a href="./storage.html">Next: Storage &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / stamps.html · Source: RNS/Stamps.py</p>
+    <h1>Stamps</h1>
+    <p class="lead">
+      Because Reticulum runs over slow off-grid radios where a flood of junk packets would jam everyone's walkie-talkie channel, senders stick a tiny math puzzle postage stamp onto their Announces, Path Requests, and Link Requests. Creating one stamp takes a few milliseconds or seconds on your CPU, while relays verify it in one instant SHA-256 check!
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      <strong>Stamps</strong> provides fractional Proof-of-Work spam resistance without touching any blockchain or central server. Unlike coarse whole-bit leading-zero puzzles, Reticulum uses a precise 8-bit fixed-point target scale so difficulty smoothly adjusts across small fractions (such as 12.5, 15.8, or 23.5 bits) and even supports <strong>keystamps</strong> mined directly inside Link Request X25519 keys.
+    </p>
+
+    <h2>Exact Cost Defaults, Caps &amp; Fixed-Point Math</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Exact Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">STAMP_SIZE</span> (standalone)</td><td><span class="mono">32</span> bytes (Path Request) / <span class="mono">14</span> bytes (Destination Announce)</td><td>Destination announce <span class="mono">ext_payload</span> uses 14B stamp (<span class="mono">0xC1, flags, stamp[14B], cost[2B]</span>); standalone stamps use 32B.</td></tr>
+        <tr><td><span class="mono">COST_FP_BITS / COST_FP</span></td><td><span class="mono">8</span> bits (<span class="mono">256</span> steps per integer cost)</td><td>Fixed-point integer cost = <span class="mono">floor(float_cost * 256)</span> (clamped to <span class="mono">[0 .. 65535]</span>).</td></tr>
+        <tr><td><span class="mono">MANTISSA_BITS</span></td><td><span class="mono">33</span> bits</td><td>Used by the authoritative 256-entry lookup table <span class="mono">TAB[f] = floor(2^33 * 2^(f/256))</span> for <span class="mono">f = 0..255</span>.</td></tr>
+        <tr><td>Authoritative <span class="mono">TAB</span> Checksum</td><td><span class="mono">TAB_DIGEST = 55ba3ce1df224895b0dfdc102eb4359fc2f5a7efefee68df0cc90c8a8ac24f48</span></td><td><span class="mono">TAB[0] = 0x200000000</span> (<span class="mono">2^33</span>), <span class="mono">TAB[255] = 0x3fd3b2d65</span>. Target formula: <span class="mono">i, f = divmod(256*256 - fp, 256)</span>; <span class="mono">target = (TAB[f] &lt;&lt; i) &gt;&gt; 33</span>. Compute entries strictly with <span class="mono">floor(2^33 * 2^(f/256))</span> and verify against <span class="mono">TAB_DIGEST</span>!</td></tr>
+        <tr><td><span class="mono">DESTINATION_COST / VALUE</span></td><td>Cost <span class="mono">23.5</span> / Default Emit <span class="mono">25.0</span></td><td>Hard cap <span class="mono">STAMP_COST_CAP = 100</span>.</td></tr>
+        <tr><td><span class="mono">PR_COST / PR_VALUE</span></td><td><span class="mono">15.8</span> bits</td><td>Required/default stamp value appended to Path Requests.</td></tr>
+        <tr><td><span class="mono">LR_COST</span></td><td><span class="mono">12.5</span> bits (Cap <span class="mono">LINK_COST_CAP = 40</span>)</td><td>Default Link Request keystamp requirement.</td></tr>
+        <tr><td><span class="mono">WORKBLOCK_EXPAND_ROUNDS</span></td><td><span class="mono">0</span> (current pure core)</td><td>Default workblock equals raw <span class="mono">material</span> bytes directly (<span class="mono">expand_rounds=0</span>).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Two Validation Modes</h2>
+    <ol>
+      <li>
+        <strong>Hash Mode (<span class="mono">MODE_STAMP = 0x00</span>):</strong>
+        <ul>
+          <li><strong>Destination Announces:</strong> <span class="mono">workblock = dest_hash (16B) || pub_key (64B) || name_hash (10B)</span>. Stamp = 14B nonce. Valid iff <span class="mono">int_bigendian(SHA-256(workblock || stamp)) &lt;= target_from_fp(cost_fp)</span>.</li>
+          <li><strong>Path Requests:</strong> <span class="mono">workblock = SHA-256(target_dest_hash || tag)</span> (or PR stamp material). Stamp = 32B nonce appended after <span class="mono">[0xC1, 0x00]</span>.</li>
+          <li><strong>Value Scoring (<span class="mono">stamp_value</span>):</strong> Hash <span class="mono">product = SHA-256(workblock || stamp)</span>. Let <span class="mono">bl = bit_length(product)</span>, <span class="mono">lz = 256 - bl</span>. Normalize top 34 bits <span class="mono">mn = product &gt;&gt; (bl - 34)</span>, bisect right against <span class="mono">TAB</span>, compute <span class="mono">value_fp = ((lz + 1) &lt;&lt; 8) - index</span>.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Keystamp Mode (<span class="mono">MODE_KEYSTAMP = 0x01</span> for Link Requests):</strong>
+        <ul>
+          <li>Zero extra overhead bytes on the wire! Initiator repeatedly generates fresh X25519 keypairs until <span class="mono">int_bigendian(SHA-256(dest_hash || responder_ed25519_pub || init_x25519_pub)) &lt;= target</span>.</li>
+          <li>Responder verifies the exact same single SHA-256 digest on inbound <span class="mono">LINKREQUEST</span> before finishing the handshake.</li>
+        </ul>
+      </li>
+    </ol>
+
+    <h2>Worker &amp; Persistence Rules</h2>
+    <ul>
+      <li>Always compute stamps off the Transport/packet receive thread (multi-core worker pool when cost &gt;= <span class="mono">POOLING_THRESHOLD_COST = 14</span> or keystamp &gt;= <span class="mono">10</span>; single worker below threshold).</li>
+      <li>Persist emitted destination stamps under <span class="mono">storage/stamps/&lt;dest_hex&gt;.dstamp</span> so restarting a node does not re-mine destination announces unnecessarily.</li>
+    </ul>
+
+    <h2>Authoritative 256-Entry <span class="mono">TAB</span> Lookup Table (<span class="mono">TAB[0..255]</span>)</h2>
+    <p>
+      These 256 34-bit hex integers are the authoritative mantissas <span class="mono">floor(2^33 * 2^(f/256))</span> for <span class="mono">f = 0..255</span>. Hardcode these exact constants (never compute with runtime <span class="mono">pow()</span>) and assert <span class="mono">SHA-256(TAB) == TAB_DIGEST</span>.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Range</th>
+          <th>+0</th>
+          <th>+1</th>
+          <th>+2</th>
+          <th>+3</th>
+          <th>+4</th>
+          <th>+5</th>
+          <th>+6</th>
+          <th>+7</th>
+        </tr>
+      </thead>
+      <tbody class="mono">
+        <tr><td>000..007</td><td>0x200000000</td><td>0x201635f4b</td><td>0x202c7b53f</td><td>0x2042d0287</td><td>0x2059347ce</td><td>0x206fa85c2</td><td>0x20862bd0d</td><td>0x209cbee5e</td></tr>
+        <tr><td>008..015</td><td>0x20b361a62</td><td>0x20ca141c7</td><td>0x20e0d653b</td><td>0x20f7a856e</td><td>0x210e8a30e</td><td>0x21257becc</td><td>0x213c7d958</td><td>0x21538f363</td></tr>
+        <tr><td>016..023</td><td>0x216ab0d9f</td><td>0x2181e28bc</td><td>0x21992456e</td><td>0x21b076467</td><td>0x21c7d865a</td><td>0x21df4abfb</td><td>0x21f6cd5ff</td><td>0x220e6051a</td></tr>
+        <tr><td>024..031</td><td>0x222603a02</td><td>0x223db756b</td><td>0x22557b80d</td><td>0x226d5029e</td><td>0x2285355d5</td><td>0x229d2b269</td><td>0x22b531914</td><td>0x22cd48a8e</td></tr>
+        <tr><td>032..039</td><td>0x22e57078f</td><td>0x22fda90d2</td><td>0x2315f2711</td><td>0x232e4cb06</td><td>0x2346b7d6d</td><td>0x235f33f02</td><td>0x2377c1080</td><td>0x23905f2a5</td></tr>
+        <tr><td>040..047</td><td>0x23a90e62d</td><td>0x23c1cebd6</td><td>0x23daa045f</td><td>0x23f383087</td><td>0x240c7710c</td><td>0x24257c6af</td><td>0x243e9322f</td><td>0x2457bb44f</td></tr>
+        <tr><td>048..055</td><td>0x2470f4dce</td><td>0x248a3ff70</td><td>0x24a39c9f6</td><td>0x24bd0ae23</td><td>0x24d68acbc</td><td>0x24f01c683</td><td>0x2509bfc3e</td><td>0x252374eb2</td></tr>
+        <tr><td>056..063</td><td>0x253d3bea3</td><td>0x255714cda</td><td>0x2570ffa1b</td><td>0x258afc72e</td><td>0x25a50b4dc</td><td>0x25bf2c3ec</td><td>0x25d95f527</td><td>0x25f3a4957</td></tr>
+        <tr><td>064..071</td><td>0x260dfc146</td><td>0x262865dbd</td><td>0x2642e1f89</td><td>0x265d70775</td><td>0x26781164c</td><td>0x2692c4cdc</td><td>0x26ad8abf2</td><td>0x26c86345b</td></tr>
+        <tr><td>072..079</td><td>0x26e34e6e7</td><td>0x26fe4c463</td><td>0x27195cda0</td><td>0x27348036e</td><td>0x274fb669c</td><td>0x276aff7fd</td><td>0x27865b862</td><td>0x27a1ca89d</td></tr>
+        <tr><td>080..087</td><td>0x27bd4c982</td><td>0x27d8e1be3</td><td>0x27f48a095</td><td>0x28104586c</td><td>0x282c1443e</td><td>0x2847f64e1</td><td>0x2863ebb2a</td><td>0x287ff47f0</td></tr>
+        <tr><td>088..095</td><td>0x289c10c0c</td><td>0x28b840854</td><td>0x28d483da3</td><td>0x28f0dacd1</td><td>0x290d456b8</td><td>0x2929c3c32</td><td>0x294655e1a</td><td>0x2962fbd4d</td></tr>
+        <tr><td>096..103</td><td>0x297fb5aa6</td><td>0x299c83702</td><td>0x29b96533f</td><td>0x29d65b03b</td><td>0x29f364ed3</td><td>0x2a1082fe8</td><td>0x2a2db5459</td><td>0x2a4afbd07</td></tr>
+        <tr><td>104..111</td><td>0x2a6856ad3</td><td>0x2a85c5e9e</td><td>0x2aa34994b</td><td>0x2ac0e1bbd</td><td>0x2ade8e6d6</td><td>0x2afc4fb7c</td><td>0x2b1a25a92</td><td>0x2b38104ff</td></tr>
+        <tr><td>112..119</td><td>0x2b560fba9</td><td>0x2b7423f75</td><td>0x2b924d14b</td><td>0x2bb08b213</td><td>0x2bcede2b5</td><td>0x2bed4641b</td><td>0x2c0bc372e</td><td>0x2c2a55cd9</td></tr>
+        <tr><td>120..127</td><td>0x2c48fd607</td><td>0x2c67ba3a3</td><td>0x2c868c699</td><td>0x2ca573fd7</td><td>0x2cc47104a</td><td>0x2ce3838e1</td><td>0x2d02aba89</td><td>0x2d21e9633</td></tr>
+        <tr><td>128..135</td><td>0x2d413cccf</td><td>0x2d60a5f4e</td><td>0x2d8024ea1</td><td>0x2d9fb9bba</td><td>0x2dbf6478c</td><td>0x2ddf2530b</td><td>0x2dfefbf2a</td><td>0x2e1ee8cde</td></tr>
+        <tr><td>136..143</td><td>0x2e3eebd1d</td><td>0x2e5f050dd</td><td>0x2e7f34914</td><td>0x2e9f7a6ba</td><td>0x2ebfd6ac8</td><td>0x2ee049635</td><td>0x2f00d29fb</td><td>0x2f2172715</td></tr>
+        <tr><td>144..151</td><td>0x2f4228e7d</td><td>0x2f62f612e</td><td>0x2f83da026</td><td>0x2fa4d4c5f</td><td>0x2fc5e66d9</td><td>0x2fe70f092</td><td>0x30084ea87</td><td>0x3029a55ba</td></tr>
+        <tr><td>152..159</td><td>0x304b13329</td><td>0x306c983d7</td><td>0x308e348c4</td><td>0x30afe82f3</td><td>0x30d1b3368</td><td>0x30f395b26</td><td>0x31158fb31</td><td>0x3137a148f</td></tr>
+        <tr><td>160..167</td><td>0x3159ca845</td><td>0x317c0b75a</td><td>0x319e642d6</td><td>0x31c0d4bc1</td><td>0x31e35d322</td><td>0x3205fda05</td><td>0x3228b6172</td><td>0x324b86a75</td></tr>
+        <tr><td>168..175</td><td>0x326e6f619</td><td>0x32917056b</td><td>0x32b489979</td><td>0x32d7bb34e</td><td>0x32fb053fb</td><td>0x331e67c8f</td><td>0x3341e2e19</td><td>0x3365769aa</td></tr>
+        <tr><td>176..183</td><td>0x338923054</td><td>0x33ace8329</td><td>0x33d0c633c</td><td>0x33f4bd1a0</td><td>0x3418ccf6b</td><td>0x343cf5db1</td><td>0x346137d89</td><td>0x348593008</td></tr>
+        <tr><td>184..191</td><td>0x34aa07647</td><td>0x34ce9515e</td><td>0x34f33c266</td><td>0x3517fca78</td><td>0x353cd6aaf</td><td>0x3561ca426</td><td>0x3586d77fa</td><td>0x35abfe747</td></tr>
+        <tr><td>192..199</td><td>0x35d13f32b</td><td>0x35f699cc4</td><td>0x361c0e531</td><td>0x36419cd93</td><td>0x366745709</td><td>0x368d082b6</td><td>0x36b2e51bc</td><td>0x36d8dc53e</td></tr>
+        <tr><td>200..207</td><td>0x36feede5f</td><td>0x372519e44</td><td>0x374b60614</td><td>0x3771c16f3</td><td>0x37983d209</td><td>0x37bed387e</td><td>0x37e584b7a</td><td>0x380c50c28</td></tr>
+        <tr><td>208..215</td><td>0x383337bb0</td><td>0x385a39b3f</td><td>0x388156bff</td><td>0x38a88ef1f</td><td>0x38cfe25ca</td><td>0x38f751131</td><td>0x391edb280</td><td>0x394680aea</td></tr>
+        <tr><td>216..223</td><td>0x396e41b9d</td><td>0x39961e5cd</td><td>0x39be16aab</td><td>0x39e62ab6b</td><td>0x3a0e5a940</td><td>0x3a36a6561</td><td>0x3a5f0e101</td><td>0x3a8791d59</td></tr>
+        <tr><td>224..231</td><td>0x3ab031b9f</td><td>0x3ad8edd0c</td><td>0x3b01c62d9</td><td>0x3b2abae3f</td><td>0x3b53cc07b</td><td>0x3b7cf9ac7</td><td>0x3ba643e60</td><td>0x3bcfaac83</td></tr>
+        <tr><td>232..239</td><td>0x3bf92e66f</td><td>0x3c22ced63</td><td>0x3c4c8c29e</td><td>0x3c7666762</td><td>0x3ca05dcf1</td><td>0x3cca7248c</td><td>0x3cf4a3f78</td><td>0x3d1ef2ef9</td></tr>
+        <tr><td>240..247</td><td>0x3d495f454</td><td>0x3d73e90cf</td><td>0x3d9e905b1</td><td>0x3dc955443</td><td>0x3df437dcc</td><td>0x3e1f38396</td><td>0x3e4a566ed</td><td>0x3e759291b</td></tr>
+        <tr><td>248..255</td><td>0x3ea0ecb6d</td><td>0x3ecc64f31</td><td>0x3ef7fb5b3</td><td>0x3f23b0044</td><td>0x3f4f83033</td><td>0x3f7b746d2</td><td>0x3fa784571</td><td>0x3fd3b2d65</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never block main packet routing while mining a stamp—enqueue into worker threads and cancel via stop flag if the Link/Packet is aborted.</li>
+        <li>Never approximate <span class="mono">target</span> with floating-point <span class="mono">pow(2, ...)</span> at verification time without matching the exact 256-entry <span class="mono">TAB</span> integer arithmetic.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./resource.html">&larr; Resource</a>
+      <a href="./storage.html">Next: Storage &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

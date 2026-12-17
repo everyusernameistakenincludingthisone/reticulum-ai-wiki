@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Link — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./transport.html">&larr; Transport</a>
+        <a href="./channel.html">Next: Channel &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / link.html · Source: RNS/Link.py</p>
+    <h1>Link</h1>
+    <p class="lead">
+      Single 500-byte postcards are awesome for quick pokes, but imagine trying to chat live, keep a conversation private even if someone steals your device next week, or send a giant movie across slow radios. For that, two nodes build a Link—like clicking together a temporary private walkie-talkie tunnel in three quick steps, where the caller stays completely anonymous unless they choose to introduce themselves later.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      A <strong>Link</strong> establishes an authenticated, forward-secret session tunnel between an initiator and a <span class="mono">SINGLE</span> destination. Forward secrecy means each Link creates fresh temporary X25519 session keys that vanish from memory when the Link closes. Links also measure Round-Trip Time (RTT), negotiate larger MTUs over fast links, run heartbeats, and host Channel, Buffer, Resource, and RPC Request/Response protocols.
+    </p>
+
+    <h2>Exact Link Constants &amp; States</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Exact Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">ECPUBSIZE</span></td><td><span class="mono">64</span> bytes</td><td><span class="mono">32B</span> X25519 ephemeral pub + <span class="mono">32B</span> Ed25519 verifying pub.</td></tr>
+        <tr><td><span class="mono">LINK_MTU_SIZE</span></td><td><span class="mono">3</span> bytes</td><td>Optional trailing signalling bytes packing 21-bit MTU and 3-bit Link cipher mode.</td></tr>
+        <tr><td>Default <span class="mono">Link.MDU</span></td><td><span class="mono">431</span> bytes</td><td><span class="mono">floor((500 - 1 - 19 - 48) / 16) * 16 - 1 = 431</span> bytes maximum AES-256-Token plaintext inside default 500B MTU.</td></tr>
+        <tr><td>States</td><td><span class="mono">PENDING=0x00</span>, <span class="mono">HANDSHAKE=0x01</span>, <span class="mono">ACTIVE=0x02</span>, <span class="mono">STALE=0x03</span>, <span class="mono">CLOSED=0x04</span></td><td>Exact lifecycle states tracked by both peers.</td></tr>
+        <tr><td>Teardown Reasons</td><td><span class="mono">TIMEOUT=0x01</span>, <span class="mono">INITIATOR_CLOSED=0x02</span>, <span class="mono">DESTINATION_CLOSED=0x03</span>, <span class="mono">STAMP_FAILURE=0x04</span></td><td>Recorded locally on link termination.</td></tr>
+        <tr><td>Keepalive Timers</td><td><span class="mono">KEEPALIVE_MIN=5s</span>, <span class="mono">KEEPALIVE_MAX=360s</span>, <span class="mono">STALE_FACTOR=2</span></td><td><span class="mono">keepalive = clamp(rtt * (360 / 1.75), 5, 360)</span>. <span class="mono">STALE_TIME = 2 * keepalive</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>3-Packet Handshake Byte-for-Byte</h2>
+    <ol>
+      <li>
+        <strong>Packet 1 — <span class="mono">LINKREQUEST</span> (Initiator &rarr; Responder):</strong>
+        <ul>
+          <li>Header: <span class="mono">packet_type = LINKREQUEST (0x02)</span>, addressed to target <span class="mono">destination_hash</span>.</li>
+          <li>Payload (<span class="mono">64B</span> or <span class="mono">67B</span>): <span class="mono">init_x25519_pub (32B) || init_ed25519_pub (32B) [|| signalling_bytes (3B)]</span>.</li>
+          <li><strong>Keystamp Requirement:</strong> Notice <span class="mono">init_x25519_pub</span> itself may be mined as a Proof-of-Work keystamp against <span class="mono">destination_hash + responder_sig_pub</span> to satisfy the destination's <span class="mono">lr_cost</span>!</li>
+          <li><strong>Exact <span class="mono">link_id</span> Rule:</strong> Compute <span class="mono">hashable = packet.get_hashable_part()</span>. If <span class="mono">len(packet.data) &gt; 64</span>, you MUST trim off those trailing 3 signalling bytes from <span class="mono">hashable</span> before calling <span class="mono">truncated_hash(hashable)</span> (16 bytes)! Otherwise responder and relays would hash different Link IDs when MTU signalling is present.</li>
+          <li><strong>3-Byte Signalling Packing:</strong> Encode 21-bit MTU and 3-bit mode into 3 big-endian bytes: <span class="mono">val = (mtu &amp; 0x1FFFFF) | ((mode &amp; 0x07) &lt;&lt; 21)</span>. On unpack: <span class="mono">mtu = ((b0 &amp; 0x1F) &lt;&lt; 16) | (b1 &lt;&lt; 8) | b2</span>, and <span class="mono">mode = (b0 &amp; 0xE0) &gt;&gt; 5</span>.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Packet 2 — <span class="mono">LRPROOF</span> (Responder &rarr; Initiator):</strong>
+        <ul>
+          <li>Responder generates fresh ephemeral <span class="mono">resp_x25519_prv / pub</span> (32B), computes ECDH <span class="mono">shared_key = X25519(resp_x25519_prv, init_x25519_pub)</span>, and stretches <span class="mono">derived_key = HKDF(length=64, ikm=shared_key, salt=link_id, info=None)</span>.</li>
+          <li>Signs with Responder's Destination Identity Ed25519 key: <span class="mono">signed_data = link_id (16B) || resp_x25519_pub (32B) || dest_ed25519_pub (32B) [|| signalling_bytes (3B)]</span>.</li>
+          <li>Sends <span class="mono">packet_type = PROOF (0x03)</span>, <span class="mono">destination_type = LINK (0x03)</span>, <span class="mono">context = LRPROOF (0xFF)</span>, addressed to <span class="mono">link_id</span>, carrying <span class="mono">signature (64B) || resp_x25519_pub (32B) [|| signalling_bytes (3B)]</span> (96B or 99B).</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Packet 3 — <span class="mono">LRRTT</span> (Initiator &rarr; Responder):</strong>
+        <ul>
+          <li>Initiator validates <span class="mono">LRPROOF</span> signature using Responder's static Ed25519 public key, confirms negotiated MTU, transitions to <span class="mono">ACTIVE</span>, measures <span class="mono">rtt = now - request_time</span>, and sends Token-encrypted <span class="mono">umsgpack(rtt_float)</span> with <span class="mono">context = LRRTT (0xFE)</span>.</li>
+          <li>Responder decrypts <span class="mono">LRRTT</span>, sets <span class="mono">rtt = max(local_measured, rtt_float)</span>, transitions to <span class="mono">ACTIVE</span>, updates keepalive interval, and fires <span class="mono">link_established</span>.</li>
+        </ul>
+      </li>
+    </ol>
+
+    <h2>Keepalives, Teardown, Identify &amp; RPC Over Link</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>Context Hex</th>
+          <th>Exact Payload &amp; Behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Keepalive Ping / Pong</td>
+          <td><span class="mono">0xFA</span> (<span class="mono">KEEPALIVE</span>)</td>
+          <td>Unencrypted 1 byte. Initiator sends <span class="mono">0xFF</span> when silent for <span class="mono">keepalive</span> seconds; responder immediately echoes <span class="mono">0xFE</span>. If silent past <span class="mono">STALE_TIME + rtt * 4 + 5s</span>, tear down as <span class="mono">TIMEOUT</span>.</td>
+        </tr>
+        <tr>
+          <td>Explicit Teardown</td>
+          <td><span class="mono">0xFC</span> (<span class="mono">LINKCLOSE</span>)</td>
+          <td>Token-encrypted 16-byte <span class="mono">link_id</span>. Receiving valid decrypted <span class="mono">link_id</span> closes the Link immediately and purges all keys.</td>
+        </tr>
+        <tr>
+          <td>Peer Identity Reveal</td>
+          <td><span class="mono">0xFB</span> (<span class="mono">LINKIDENTIFY</span>)</td>
+          <td>Only initiator calls <span class="mono">identify(identity)</span> after <span class="mono">ACTIVE</span>. Encrypted payload = <span class="mono">pub_key (64B) || ed25519_sign(link_id || pub_key) (64B)</span>.</td>
+        </tr>
+        <tr>
+          <td>RPC Request</td>
+          <td><span class="mono">0x09</span> (<span class="mono">REQUEST</span>) or Resource</td>
+          <td>Msgpack array <span class="mono">[requested_at_float, truncated_hash(utf8(path)) (16B), request_data]</span>. If <span class="mono">len &lt;= link.mdu</span> send as packet; else wrap in Resource with <span class="mono">request_id = truncated_hash(packed_request)</span>.</td>
+        </tr>
+        <tr>
+          <td>RPC Response</td>
+          <td><span class="mono">0x0A</span> (<span class="mono">RESPONSE</span>) or Resource</td>
+          <td>Msgpack array <span class="mono">[request_id (16B), response_data]</span> (or Resource with <span class="mono">is_response=True</span> + <span class="mono">request_id</span> + optional metadata for file handles).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never reveal the initiator's static Identity inside <span class="mono">LINKREQUEST</span>—init keys must always be freshly generated ephemeral keys so unauthenticated callers remain anonymous.</li>
+        <li>Never include the 3-byte MTU suffix when hashing the <span class="mono">link_id</span> from <span class="mono">LINKREQUEST</span>.</li>
+        <li>Never reuse Link symmetric keys across connections; zero/drop keys immediately when entering <span class="mono">CLOSED</span>.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./transport.html">&larr; Transport</a>
+      <a href="./channel.html">Next: Channel &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

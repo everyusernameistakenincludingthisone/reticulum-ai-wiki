@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Known-Good Wire Test Vectors — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./resolver.html">&larr; Resolver</a>
+        <a href="../crypto/x25519.html">Next: X25519 &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / test-vectors.html · Source: tests/*.py</p>
+    <h1>Known-Good Wire Test Vectors</h1>
+    <p class="lead">
+      Before mailing a real postcard across radios, you want a practice answer sheet to prove your math locks and byte wrappers match every other Reticulum node on Earth down to the very last bit. Feed these exact inputs into your build—if your output hex does not match character-for-character, stop and fix the bug before connecting to the network.
+    </p>
+
+    <h2>Why This Page Exists</h2>
+    <p>
+      Offline AI builders need deterministic ground truth across hashing, HKDF stretching, Ed25519 seals, trimmed Token encryption, Destination hashing, hop-invariant Packet hashing, IFAC XOR masking, HDLC framing, and fractional Stamp math. Every single hex value below was verified directly against the official Reticulum test suite.
+    </p>
+
+    <h2>1. Hash &amp; HKDF Test Vectors (<span class="mono">tests/hashes.py</span>, <span class="mono">tests/hkdf.py</span>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Algorithm &amp; Case</th>
+          <th>Exact Input</th>
+          <th>Expected Output (Lowercase Hex)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>SHA-256 Empty</td>
+          <td><span class="mono">""</span> (0 bytes)</td>
+          <td><span class="mono">e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</span></td>
+        </tr>
+        <tr>
+          <td>SHA-256 <span class="mono">"abc"</span></td>
+          <td>UTF-8 <span class="mono">"abc"</span> (3 bytes)</td>
+          <td><span class="mono">ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad</span></td>
+        </tr>
+        <tr>
+          <td>SHA-256 64 <span class="mono">'a'</span>s</td>
+          <td><span class="mono">0x61</span> repeated 64 times</td>
+          <td><span class="mono">ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb</span></td>
+        </tr>
+        <tr>
+          <td>SHA-512 <span class="mono">"abc"</span></td>
+          <td>UTF-8 <span class="mono">"abc"</span> (3 bytes)</td>
+          <td><span class="mono">ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f</span></td>
+        </tr>
+        <tr>
+          <td>HKDF-SHA256 RFC 5869 A.1 (42B)</td>
+          <td>ikm=<span class="mono">0b</span>*22, salt=<span class="mono">00..0c</span> (13B), context=<span class="mono">f0..f9</span> (10B)</td>
+          <td><span class="mono">3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865</span></td>
+        </tr>
+        <tr>
+          <td>HKDF-SHA256 RFC 5869 A.3 (42B)</td>
+          <td>ikm=<span class="mono">0b</span>*22, salt=empty <span class="mono">""</span>, context=empty <span class="mono">""</span></td>
+          <td><span class="mono">8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Identity, Ed25519 Signature &amp; Token Vectors (<span class="mono">tests/identity.py</span>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Operation</th>
+          <th>Input Hex / ASCII</th>
+          <th>Expected Output (Lowercase Hex)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Identity Key 0 (64B Private: X25519[0..32] + Ed25519[32..64])</td>
+          <td>Private key hex</td>
+          <td><span class="mono">f8953ffaf607627e615603ff1530c82c434cf87c07179dd7689ea776f30b964cfb7ba6164af00c5111a45e69e57d885e1285f8dbfe3a21e95ae17cf676b0f8b7</span></td>
+        </tr>
+        <tr>
+          <td>Identity Key 0 Address Hash</td>
+          <td><span class="mono">SHA-256(pub_64B)[0..16]</span></td>
+          <td><span class="mono">650b5d76b6bec0390d1f8cfca5bd33f9</span></td>
+        </tr>
+        <tr>
+          <td>Identity Key 1..4 Hash Checks (64B Private &rarr; 16B Hash)</td>
+          <td>Key 1: <span class="mono">d85d036245436a3c33d3228affae06721f8203bc364ee0ee7556368ac62add650ebf8f926abf628da9d92baaa12db89bd6516ee92ec29765f3afafcb8622d697</span><br />Key 2: <span class="mono">8893e2bfd30fc08455997caf7abb7a6341716768dbbf9a91cc1455bd7eeaf74cdc10ec72a4d4179696040bac620ee97ebc861e2443e5270537ae766d91b58181</span></td>
+          <td>Key 1 hash: <span class="mono">1469e89450c361b253aefb0c606b6111</span><br />Key 2 hash: <span class="mono">e5fe93ee4acba095b3b9b6541515ed3e</span></td>
+        </tr>
+        <tr>
+          <td>Ed25519 Signature with Key 0</td>
+          <td>UTF-8 bytes of hex string <span class="mono">"e51a008b8b8ba855993d8892a40daad84a6fb69a7138e1b5f69b427fe03449826ab6ccb81f0d72b4725e8d55c814d3e8e151b495cf5b59702f197ec366d935ad04a98ca519d6964f96ea09910b020351d1cdff3befbad323a2a28a6ec7ced4d0d67f02c525f93b321d9b076d704408475bd2d123cd51916f7e49039246ac56add37ef87e32d7f9853ac44a7f77d26fedc83e4e67a45742b751c2599309f5eda6efa0dafd957f61af1f0e86c4d6c5052e0e5fa577db99846f2b7a0204c31cef4013ca51cb307506c9209fd18d0195a7c9ae628af1a1d9ee7a4cf30037ed190a9fdcaa4ce5bb7bea19803cb5b5cea8c21fdb98d8f73ff5aaad87f5f6c3b7bcfe8974e5b063cc1113d77b9e96bec1c9d10ed37b780c3f7349a34092bb3968daeced40eb0b5130c0d11595e30b9671896385d04289d067f671599386536eed8430a72e186fb95023d5ac5dd442443bfabfe13a84a38d060af73bf20f921f38a768672fdbcb1dfece7458166e2e15948d6b4fa81f42db48747d283c670f576a0b410b31a70d2594823d0e29135a488cb0408c9e5bc1e197ff99aef471924231ccc8e3eddc82dbcea4801f14c5fc7a389a26a52cc93cfe0770953ef595ff410b7033a6ed5c975dd922b3f48f9dffcfb412eeed5758f3aa51de7eb47cd2cb"</span></td>
+          <td><span class="mono">3020ef58f861591826a61c3d2d4a25b949cdb3094085ba6b1177a6f2a05f3cdd24d1095d6fdd078f0b2826e80b261c93c1ff97fbfd4857f25706d57dd073590c</span></td>
+        </tr>
+        <tr>
+          <td>Identity.decrypt(fixed_token) with Key 0</td>
+          <td><span class="mono">fixed_token</span> (208B: ephemeral X25519 pub 32B + IV 16B + ciphertext + HMAC 32B):<br /><span class="mono">e37705f9b432d3711acf028678b0b9d37fdf7e00a3b47c95251aad61447df2620b5b9978783c3d9f2fb762e68c8b57c554928fb70dd79c1033ce5865f91761aad3e992790f63456092cb69b7b045f539147f7ba10d480e300f193576ae2d75a7884809b76bd17e05a735383305c0aa5621395bbf51e8cc66c1c536f339f2bea600f08f8f9a76564b2522cd904b6c2b6e553ec3d4df718ae70434c734297b313539338d184d2c64a9c4ddbc9b9a4947d0b45f5a274f65ae9f6bb203562fd5cede6abd3c615b699156e08fa33b841647a0</span></td>
+          <td>Decrypted plaintext (112B):<br /><span class="mono">71884a271ead43558fcf1e331c5aebcd43498f16da16f8056b0893ce6b15d521eaa4f31639cd34da1b57995944076c4f14f300f2d2612111d21a3429a9966ac1da68545c00c7887d8b26f6c1ab9defa020b9519849ca41b7904199882802b6542771df85144a79890289d3c02daef6c26652c5ce9de231a2</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Destination Hash, Hop-Invariant Packet Hash &amp; HDLC Vectors</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>Input Material</th>
+          <th>Expected Output (Lowercase Hex)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Destination Name Hash (10B)</td>
+          <td>UTF-8 <span class="mono">"example_app.echo.request"</span> &rarr; <span class="mono">SHA-256[:10]</span></td>
+          <td><span class="mono">855613895999cd99c529</span></td>
+        </tr>
+        <tr>
+          <td>Destination Hash (16B)</td>
+          <td><span class="mono">SHA-256(name_hash_10B || id0_hash_16B)[:16]</span> using Key 0 (<span class="mono">650b5d76b6bec0390d1f8cfca5bd33f9</span>)</td>
+          <td><span class="mono">1bd15bf1e87caf2489ba5d307bb92bbc</span></td>
+        </tr>
+        <tr>
+          <td>Packet Hash (<span class="mono">HEADER_1</span>)</td>
+          <td>Raw: <span class="mono">0003fb48da0e82e6e01ba0c014513f74540d00deadbeef</span><br />Hashable: <span class="mono">00fb48da0e82e6e01ba0c014513f74540d00deadbeef</span> (Byte 0 masked <span class="mono">&amp; 0x0F</span>, Byte 1 <span class="mono">0x03</span> hops dropped)</td>
+          <td>Full SHA-256: <span class="mono">08fb35211a83fc011d20603cabd455d4aaaa30facfe22a0cbdf17fd614d46f77</span><br />Truncated 16B: <span class="mono">08fb35211a83fc011d20603cabd455d4</span></td>
+        </tr>
+        <tr>
+          <td>Packet Hash (<span class="mono">HEADER_2</span> Relayed)</td>
+          <td>Raw: <span class="mono">5002650b5d76b6bec0390d1f8cfca5bd33f9fb48da0e82e6e01ba0c014513f74540d00deadbeef</span><br />Hashable: <span class="mono">00fb48da0e82e6e01ba0c014513f74540d00deadbeef</span> (Byte 0 masked <span class="mono">&amp; 0x0F</span>, hops + 16B transport_id dropped)</td>
+          <td>Truncated 16B: <span class="mono">08fb35211a83fc011d20603cabd455d4</span> (MUST match <span class="mono">HEADER_1</span> identically!)</td>
+        </tr>
+        <tr>
+          <td>HDLC Frame &amp; Escaping</td>
+          <td>Unframed payload <span class="mono">007e017d02</span></td>
+          <td>Wire frame: <span class="mono">7e007d5e017d5d027e</span> (<span class="mono">0x7E &rarr; 0x7D 0x5E</span>, <span class="mono">0x7D &rarr; 0x7D 0x5D</span>)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>4. IFAC Double-Hashed Key &amp; Wire Masking Vector</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Stage</th>
+          <th>Inputs</th>
+          <th>Expected Hex Bytes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Origin Hash &amp; Key</td>
+          <td><span class="mono">netname = "testnet"</span>, <span class="mono">netkey = "secretkey"</span>, <span class="mono">ifac_size = 8</span>, salt = <span class="mono">Reticulum.IFAC_SALT</span></td>
+          <td>Origin hash: <span class="mono">bf86f18b813d38accf69970ac9d4223ebb5319bba6a5dc16415a0a449cad6702</span><br />IFAC identity hash: <span class="mono">86b6ec498c13d1125d8ee8039955d3c2</span></td>
+        </tr>
+        <tr>
+          <td>Tag &amp; HKDF Mask</td>
+          <td>Plain packet <span class="mono">0000fb48da0e82e6e01ba0c014513f74540d00deadbeef</span> (20B)</td>
+          <td>8B IFAC tag: <span class="mono">9cffd09d408fa401</span><br />28B Mask: <span class="mono">22a9c13454ad5f3f017385bc57ab8ab3a8bac7b1f8e60d65dc929765d08e81</span></td>
+        </tr>
+        <tr>
+          <td>Masked On-Wire Output</td>
+          <td><span class="mono">((raw[0] | 0x80) ^ mask[0]) | 0x80</span>, <span class="mono">raw[1] ^ mask[1]</span>, unmasked 8B tag, <span class="mono">raw[2:] ^ mask[10:]</span></td>
+          <td><span class="mono">a2a99cffd09d408fa4017ef48da5085548a16771ecb73211889f97bb7d306e</span> (28B)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>5. Fractional Stamp Verification Vectors (<span class="mono">tests/stamps.py</span>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Check</th>
+          <th>Inputs</th>
+          <th>Exact Expected Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Target for Cost <span class="mono">12.5</span></td>
+          <td><span class="mono">cost_fp = 3200</span> (<span class="mono">12.5 * 256</span>), <span class="mono">i = 243</span>, <span class="mono">f = 128</span> (<span class="mono">TAB[128] = 0x2d413cccf</span>)</td>
+          <td><span class="mono">0xb504f333c0000000000000000000000000000000000000000000000000000</span></td>
+        </tr>
+        <tr>
+          <td>Stamp Value Scoring</td>
+          <td>workblock = <span class="mono">00112233445566778899aabbccddeeff</span> (16B)<br />stamp = <span class="mono">11</span> repeated 32 times</td>
+          <td>Product SHA-256 = <span class="mono">e6c57764ae267f5ae5c0eb728ad47e8620b54e2d02708d3e94b57dcdc3340358</span><br />Exact <span class="mono">stamp_value = 0.1484375</span> (<span class="mono">38 / 256</span>)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never deploy a newly implemented RNS language port before verifying 100% pass against all 5 tables above—a single bit mismatch in <span class="mono">byte0 &amp; 0x0F</span> or IFAC unmasked-tag indexing silently breaks interoperability with official nodes.</li>
+        <li>Never ignore trailing slashes or byte ordering on <span class="mono">HKDF</span> or <span class="mono">Token</span> splits (<span class="mono">HMAC[0..32]</span> + <span class="mono">AES[32..64]</span>).</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./resolver.html">&larr; Resolver</a>
+      <a href="../crypto/x25519.html">Next: X25519 &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

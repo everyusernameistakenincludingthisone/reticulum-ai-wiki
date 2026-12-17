@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buffer — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./channel.html">&larr; Channel</a>
+        <a href="./resource.html">Next: Resource &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / buffer.html · Source: RNS/Buffer.py</p>
+    <h1>Buffer</h1>
+    <p class="lead">
+      Imagine turning numbered trading cards from Channel into a smooth garden hose for water. You just pour a continuous stream of text, terminal keystrokes, or audio bytes into one end—and out the other end flows the exact same continuous stream, with an "all done" whistle at the finish.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      <strong>Buffer</strong> provides bidirectional raw byte streams (<span class="mono">RawChannelReader</span> and <span class="mono">RawChannelWriter</span>) layered cleanly on top of Channel's <span class="mono">SMT_STREAM_DATA</span> system message type. Programs can open multiple independent streams over one Link using 14-bit stream IDs without manually chopping bytes or writing sequence loops.
+    </p>
+
+    <h2>Exact Wire Header &amp; Bit Packing</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Value / Formula</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Channel <span class="mono">MSGTYPE</span></td><td><span class="mono">0xFF00</span> (<span class="mono">SMT_STREAM_DATA</span>)</td><td>Registered internally by Buffer as a system Channel message type.</td></tr>
+        <tr><td>Stream Header (<span class="mono">HEADER_LEN</span>)</td><td><span class="mono">2</span> bytes big-endian (<span class="mono">&gt;H</span>)</td><td>Placed right after Channel's 6-byte envelope (<span class="mono">OVERHEAD = 8</span> bytes total inside Link MDU).</td></tr>
+        <tr><td>Bit 15 (MSB)</td><td><span class="mono">0x8000</span> (<span class="mono">eof</span> flag)</td><td><span class="mono">1</span> signals graceful stream close / end-of-file to reader; <span class="mono">0</span> normal data chunk.</td></tr>
+        <tr><td>Bit 14</td><td><span class="mono">0x4000</span> (<span class="mono">compressed</span> flag)</td><td><span class="mono">1</span> means payload bytes are compressed with raw <span class="mono">bz2</span>; <span class="mono">0</span> uncompressed.</td></tr>
+        <tr><td>Bits 13 .. 0</td><td><span class="mono">0x3FFF</span> (<span class="mono">stream_id</span>)</td><td>14-bit unsigned integer <span class="mono">0 .. 16383</span> identifying the stream on this Link.</td></tr>
+        <tr><td><span class="mono">MAX_CHUNK_LEN</span></td><td><span class="mono">16,384</span> bytes (16 KB)</td><td>Upper bound guard when decompressing <span class="mono">bz2</span> stream chunks to defeat compression bombs!</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Compression &amp; Flow Rules</h2>
+    <ol>
+      <li><strong>Compression Threshold:</strong> Writer checks <span class="mono">COMPRESSION_TRIES = 4</span> and <span class="mono">COMP_HEADER_OVERHEAD = 2</span>; only sets the <span class="mono">compressed (0x4000)</span> bit when <span class="mono">bz2</span> output actually saves bytes and fits inside <span class="mono">MAX_DATA_LEN = link.mdu - 8</span>.</li>
+      <li><strong>Bounded Decompression:</strong> When <span class="mono">compressed == 1</span>, reader MUST decompress with a strict <span class="mono">max_length = 16384</span> cap and reject any chunk where <span class="mono">decompressor.eof</span> is false (prevents zip-bomb memory exhaustion).</li>
+      <li><strong>Multiple Streams:</strong> Each <span class="mono">RawChannelReader</span> filters incoming <span class="mono">StreamDataMessage</span> frames matching its own <span class="mono">stream_id</span> and invokes its ready callback when readable bytes arrive.</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never permit <span class="mono">stream_id &gt; 16383</span> (<span class="mono">0x3FFF</span>); bits 14 and 15 are reserved flags.</li>
+        <li>Never decompress an untrusted bz2 stream chunk without enforcing the 16 KB output cap.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./channel.html">&larr; Channel</a>
+      <a href="./resource.html">Next: Resource &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

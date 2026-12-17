@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discovery — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./storage.html">&larr; Storage</a>
+        <a href="./resolver.html">Next: Resolver &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / discovery.html · Source: RNS/Discovery.py</p>
+    <h1>Discovery</h1>
+    <p class="lead">
+      Imagine setting up a friendly bridge hub or community LoRa tower in your neighborhood and wanting nearby nodes to find and connect to it automatically without typing IP numbers by hand. Discovery lets discoverable interfaces hang out a signed address placard stamped with proof-of-work, while blocking known troublemakers using signed blackhole lists.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      <strong>Discovery</strong> enables decentralized bootstrap without hardcoded central DNS seed lists. Nodes announce public interface connection info under <span class="mono">"rnstransport.discovery.interface"</span>, while peers discover, verify stamp costs, optionally auto-connect Backbone/TCP relays, and share signed identity blackhole feeds under <span class="mono">"rnstransport.info.blackhole"</span>.
+    </p>
+
+    <h2>Exact MsgPack Integer Key Map (<span class="mono">Discovery.py</span>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Key Byte</th>
+          <th>Constant Name</th>
+          <th>Value Type &amp; Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0xFF</span></td><td><span class="mono">NAME</span></td><td>Human interface label string.</td></tr>
+        <tr><td><span class="mono">0xFE</span></td><td><span class="mono">TRANSPORT_ID</span></td><td>16B <span class="mono">Transport.identity.hash</span> of host router.</td></tr>
+        <tr><td><span class="mono">0xFD</span></td><td><span class="mono">TRANSPORT_IMPL</span></td><td>Short implementation ID (<span class="mono">"RNS"</span>).</td></tr>
+        <tr><td><span class="mono">0xFC</span></td><td><span class="mono">TRANSPORT_VERS</span></td><td>Implementation version string.</td></tr>
+        <tr><td><span class="mono">0xFB</span></td><td><span class="mono">DST_COST</span></td><td>Target destination announce stamp cost (float).</td></tr>
+        <tr><td><span class="mono">0xFA</span></td><td><span class="mono">PR_COST</span></td><td>Required Path Request stamp cost (float).</td></tr>
+        <tr><td><span class="mono">0xF0</span></td><td><span class="mono">OP_ADDR</span></td><td>Operator identity / operational address.</td></tr>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">INTERFACE_TYPE</span></td><td>One of 7 discoverable classes: <span class="mono">BackboneInterface</span>, <span class="mono">TCPServerInterface</span>, <span class="mono">TCPClientInterface</span>, <span class="mono">RNodeInterface</span>, <span class="mono">WeaveInterface</span>, <span class="mono">I2PInterface</span>, <span class="mono">KISSInterface</span>.</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">TRANSPORT</span></td><td>Boolean indicating whether relay forwarding is enabled.</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">REACHABLE_ON</span></td><td>Public IP, hostname, or <span class="mono">.b32.i2p</span> address string.</td></tr>
+        <tr><td><span class="mono">0x06</span></td><td><span class="mono">PORT</span></td><td>TCP listening port (where applicable).</td></tr>
+        <tr><td><span class="mono">0x03 / 0x04 / 0x05</span></td><td><span class="mono">LATITUDE / LONGITUDE / HEIGHT</span></td><td>Optional physical coordinates (meters altitude).</td></tr>
+        <tr><td><span class="mono">0x07 / 0x08</span></td><td><span class="mono">IFAC_NETNAME / IFAC_NETKEY</span></td><td>Optional public network name/passphrase when open community IFAC is used.</td></tr>
+        <tr><td><span class="mono">0x09 .. 0x0E</span></td><td>Radio Parameters</td><td><span class="mono">FREQUENCY(0x09)</span>, <span class="mono">BANDWIDTH(0x0A)</span>, <span class="mono">SPREADINGFACTOR(0x0B)</span>, <span class="mono">CODINGRATE(0x0C)</span>, <span class="mono">MODULATION(0x0D)</span>, <span class="mono">CHANNEL(0x0E)</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Discovery &amp; Blackhole Rules</h2>
+    <ul>
+      <li><strong>Minimum Stamp Threshold:</strong> <span class="mono">InterfaceAnnouncer.DEFAULT_STAMP_VALUE = 16</span>; listeners drop discovery placards failing stamp verification or signed by blackholed identities.</li>
+      <li><strong>Encryption When Protected:</strong> Discovery payloads carry a 1B flag byte (<span class="mono">0x01</span> if encrypted under the network identity, <span class="mono">0x00</span> if open) followed by MsgPack payload + 32B discovery stamp.</li>
+      <li><strong>Auto-Connect Guard:</strong> Only auto-connect discovered endpoints up to configured peer limits when <span class="mono">autoconnect_discovered_interfaces</span> is enabled, ignoring duplicates and already-connected endpoints.</li>
+    </ul>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never auto-connect to a discovered peer whose identity hash appears in <span class="mono">blackholed_identities</span>.</li>
+        <li>Never expose private residential interfaces by default: discovery must be explicitly opted into via <span class="mono">discoverable = True</span> per interface.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./storage.html">&larr; Storage</a>
+      <a href="./resolver.html">Next: Resolver &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

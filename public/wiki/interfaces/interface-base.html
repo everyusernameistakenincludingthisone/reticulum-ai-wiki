@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interface Base — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="../crypto/token-aes-hmac.html">&larr; Token</a>
+        <a href="./local.html">Next: Local Interface &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / interface-base.html · Source: RNS/Interfaces/Interface.py</p>
+    <h1>Interface Base</h1>
+    <p class="lead">
+      Think of every radio, USB cable, Wi-Fi card, or internet connection as a completely different kind of mail truck. Interface Base is the universal hitch that makes every truck attach cleanly to the Reticulum post office using the exact same rules for sending packets, stamping network passwords (IFAC), and stopping spam floods.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      <strong>Interface Base</strong> defines the required contract for every transport driver in <span class="mono">interfaces/</span>. It holds byte/announce counters, interface routing modes, hardware MTU/bitrate properties, IFAC key setup, ingress/egress announce burst rate limiting, and the outbound 2% announce queue.
+    </p>
+
+    <h2>All 7 Exact Interface Modes</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Mode &amp; Hex Value</th>
+          <th>Behavior &amp; Path Discovery Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">MODE_FULL = 0x01</span></td><td>Full mesh participation; receives and propagates announces and routes packets freely.</td></tr>
+        <tr><td><span class="mono">MODE_POINT_TO_POINT = 0x02</span></td><td>Dedicated single link to one remote peer (shortens path timeouts slightly vs broadcast radio).</td></tr>
+        <tr><td><span class="mono">MODE_ACCESS_POINT = 0x03</span></td><td>Broadcast gateway serving wandering client nodes; Transport actively answers path discoveries (<span class="mono">AP_PATH_TIME = 24h</span>).</td></tr>
+        <tr><td><span class="mono">MODE_ROAMING = 0x04</span></td><td>Mobile client hopping between APs (<span class="mono">ROAMING_PATH_TIME = 6h</span>; extra <span class="mono">1.5s</span> path-request grace).</td></tr>
+        <tr><td><span class="mono">MODE_BOUNDARY = 0x05</span></td><td>Bridge sitting on the edge between two distinct network segments (<span class="mono">BOUNDARY_SEARCH_MODES</span>).</td></tr>
+        <tr><td><span class="mono">MODE_GATEWAY = 0x06</span></td><td>Gateway actively discovering paths and bridging traffic across network domains.</td></tr>
+        <tr><td><span class="mono">MODE_INTERNAL = 0x07</span></td><td>Internal loopback/IPC or spawned virtual sub-interface.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>IFAC Config, Ingress/Egress Caps &amp; Announce Queue</h2>
+    <ul>
+      <li><strong>IFAC Config Keys:</strong> Optional <span class="mono">networkname</span> / <span class="mono">ifac_netname</span> and <span class="mono">passphrase</span> / <span class="mono">ifac_netkey</span>, plus <span class="mono">ifac_size</span> (default 8B on serial/radio/pipe interfaces, 16B on TCP/Auto/Backbone/Local).</li>
+      <li><strong>Exact IFAC Setup Math:</strong> Concatenate <span class="mono">ifac_origin = [SHA256(utf8(netname))] || [SHA256(utf8(netkey))]</span>, hash once more <span class="mono">ifac_origin_hash = SHA256(ifac_origin)</span>, stretch via <span class="mono">ifac_key = HKDF(64, ikm=ifac_origin_hash, salt=adf54d882c9a9b80771eb4995d702d4a3e733391b2a0f53f416d9f907e55cff8)</span>, then load <span class="mono">ifac_identity</span> from <span class="mono">ifac_key</span>!</li>
+      <li><strong>Ingress Burst Control Constants:</strong> <span class="mono">IC_NEW_TIME = 7200s</span> (2h grace window: limit <span class="mono">IC_BURST_FREQ_NEW = 3 Hz</span>, else <span class="mono">IC_BURST_FREQ = 10 Hz</span>); hold burst for <span class="mono">15s</span>, penalty <span class="mono">15s</span>, release 1 held announce every <span class="mono">5s</span> up to <span class="mono">MAX_HELD_ANNOUNCES = 64</span>.</li>
+      <li><strong>Outbound 2% Announce Queue:</strong> When scheduling an outbound announce on an interface, compute <span class="mono">wait = ((len(raw) * 8) / bitrate) / announce_cap</span> (default <span class="mono">0.02</span>). If <span class="mono">now &lt; announce_allowed_at</span>, push to priority-sorted queue (prefers fewest hops!).</li>
+    </ul>
+
+    <div class="box-good">
+      <span class="box-title">Extensibility Rule</span>
+      Each concrete transport lives as its own standalone module inside <span class="mono">interfaces/</span>. New interfaces can simply implement this same contract (<span class="mono">process_incoming</span>, <span class="mono">process_outgoing</span>, <span class="mono">HW_MTU</span>, <span class="mono">bitrate</span>, <span class="mono">online</span>, <span class="mono">IN/OUT</span>) and register with Transport cleanly.
+    </div>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never bypass the 2% <span class="mono">announce_allowed_at</span> queue or ingress burst limits—flooding unfiltered announces overwhelms slow interfaces.</li>
+        <li>Never leave an interface reporting <span class="mono">online = True</span> after its hardware cable, radio, or socket disconnects; tear down and clean up state so Transport stops routing down dead links.</li>
+        <li>Never invent a custom IFAC hashing order—always double-hash <span class="mono">ifac_origin</span> before running HKDF with the exact fixed <span class="mono">IFAC_SALT</span>.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="../crypto/token-aes-hmac.html">&larr; Token Lockbox</a>
+      <a href="./local.html">Next: Local Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backbone Interface — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./tcp.html">&larr; TCP Interface</a>
+        <a href="./udp.html">Next: UDP Interface &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / backbone.html · Source: RNS/Interfaces/BackboneInterface.py</p>
+    <h1>Backbone Interface</h1>
+    <p class="lead">
+      Regular TCP is great for a small cabin connecting to a friend, but imagine running a huge central train station where 500 distant nodes connect all at once and pour megabytes of data through one machine. Backbone Interface uses non-blocking event queues, 1-megabyte buffers, flapping protection, and automatic backpressure brakes so busy public relay hubs never choke!
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>Backbone Interface</strong> (<span class="mono">BackboneInterface</span> server and <span class="mono">BackboneClientInterface</span> peer) is Reticulum's high-concurrency, epoll/event-driven TCP engine engineered for busy Transport routers and high-throughput WAN hubs.
+    </p>
+
+    <h2>Exact Wire Parameters, Watermarks &amp; Config Keys</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant / Key</th>
+          <th>Exact Value</th>
+          <th>Behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">HW_MTU</span> &amp; Bitrate</td><td><span class="mono">1,048,576</span> bytes (1 MB) / <span class="mono">100,000,000</span> bps</td><td><span class="mono">AUTOCONFIGURE_MTU = True</span>; uses identical wire HDLC framing (<span class="mono">0x7E</span> / <span class="mono">0x7D</span> / <span class="mono">0x20</span>) as standard TCP so TCP &amp; Backbone peers interoperate seamlessly!</td></tr>
+        <tr><td>Default Client Limit</td><td><span class="mono">CLIENT_LIMIT = 500</span></td><td>Maximum simultaneous connected peers (configurable via <span class="mono">client_limit</span>).</td></tr>
+        <tr><td>Inbound Backpressure Watermarks</td><td><span class="mono">DP_IC_HIGH_WM_PCT=90</span>, <span class="mono">MID=68</span>, <span class="mono">LOW=10</span></td><td>Monitor interval <span class="mono">0.25s</span>; <span class="mono">DP_IC_RCVBUF = 32,768</span> bytes; throttles epoll reads dynamically when Transport's <span class="mono">InboundQueues</span> fill up.</td></tr>
+        <tr><td>Outbound Slow-Peer Circuit Breaker</td><td><span class="mono">DP_EC_MID_WM = 128 KB</span>, <span class="mono">HIGH = 4 MB</span></td><td>Checks every <span class="mono">1.0s</span>; drops stalled dead peers exceeding <span class="mono">DP_EC_MAX_ETA = 10s</span> / <span class="mono">DP_EC_DEAD_TIME = 12s</span> (<span class="mono">STALL_TICKS = 3</span>).</td></tr>
+        <tr><td>Fast-Flap Protection</td><td>Threshold <span class="mono">20</span>, Grace <span class="mono">5</span>, Expiry <span class="mono">12h</span></td><td>Automatically blocks abusive reconnect storms (<span class="mono">block_fast_flapping</span>, <span class="mono">fast_flapping_threshold</span>, <span class="mono">fast_flapping_grace</span>, <span class="mono">fast_flapping_block_time</span>).</td></tr>
+        <tr><td>Config Keys</td><td>Server &amp; Client</td><td><span class="mono">listen_ip</span>, <span class="mono">listen_port</span>, <span class="mono">device</span>, <span class="mono">port</span>, <span class="mono">target_host</span>, <span class="mono">target_port</span>, <span class="mono">prefer_ipv6</span>, <span class="mono">i2p_tunneled</span>, <span class="mono">connect_timeout</span>, <span class="mono">max_reconnect_tries</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never allow one slow consumer socket's outbound send queue to grow past 4 MB and starve the rest of the router—drop stalled connections via the egress watermark reaper.</li>
+        <li>Never allocate 1 thread per socket for Backbone hubs; use event-driven multiplexing (epoll/kqueue/async runtime).</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./tcp.html">&larr; TCP Interface</a>
+      <a href="./udp.html">Next: UDP Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

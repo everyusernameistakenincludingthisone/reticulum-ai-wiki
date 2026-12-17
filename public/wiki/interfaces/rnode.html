@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RNode &amp; RNode Multi — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./udp.html">&larr; UDP Interface</a>
+        <a href="./serial-kiss.html">Next: Serial &amp; KISS &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / rnode.html · Source: RNS/Interfaces/RNodeInterface.py &amp; RNodeMultiInterface.py</p>
+    <h1>RNode &amp; RNode Multi</h1>
+    <p class="lead">
+      Plug a tiny LoRa radio board (an RNode) into USB and your computer can suddenly talk miles across forests, cities, and mountains with zero internet or cell signal! Before sending packets through the air, RNode Interface wakes the board up over KISS serial commands, tunes its exact radio frequency, checks firmware safety, and reads live signal strength (RSSI and SNR).
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>RNode Interface</strong> speaks the hardware KISS command protocol to RNode transceivers (single-channel <span class="mono">RNodeInterface</span> or multi-radio <span class="mono">RNodeMultiInterface</span>) over USB serial or TCP-bridged serial sockets.
+    </p>
+
+    <h2>Exact Hardware Bounds &amp; KISS Framing</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Exact Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>KISS Framing Bytes</td><td><span class="mono">FEND=0xC0</span>, <span class="mono">FESC=0xDB</span>, <span class="mono">TFEND=0xDC</span>, <span class="mono">TFESC=0xDD</span></td><td>Wrap every frame as <span class="mono">FEND + CMD_BYTE + KISS.escape(payload) + FEND</span>.</td></tr>
+        <tr><td>Serial Baud &amp; Chunk</td><td><span class="mono">115200</span> bps (8N1), <span class="mono">MAX_CHUNK = 32768</span></td><td>Default IFAC size = <span class="mono">8</span> bytes (saves radio airtime); <span class="mono">HW_MTU = 508</span> bytes.</td></tr>
+        <tr><td>Firmware Minimum</td><td><span class="mono">REQUIRED_FW_VER_MAJ = 1</span>, <span class="mono">MIN = 52</span></td><td>Validate device version during boot handshake before turning radio on!</td></tr>
+        <tr><td>Frequency Bounds</td><td><span class="mono">137,000,000 .. 3,000,000,000</span> Hz</td><td>Encoded as 4 big-endian bytes (<span class="mono">c1, c2, c3, c4</span>).</td></tr>
+        <tr><td>RSSI &amp; SNR Decoding</td><td><span class="mono">RSSI_OFFSET = 157</span> (<span class="mono">rssi = byte - 157</span> dBm)</td><td><span class="mono">snr = signed_int8(byte) * 0.25</span> dB. Quality <span class="mono">q = clamp((snr - (-9 - sf_offset)) / (6 - min_snr), 0..1)</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Exact KISS Command Bytes (<span class="mono">RNodeInterface.py</span>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Hex Command</th>
+          <th>Constant</th>
+          <th>Direction &amp; Payload</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">CMD_DATA</span></td><td>Inbound/outbound raw Reticulum radio packet bytes (or <span class="mono">CMD_INT0_DATA..CMD_INTF_DATA</span> for RNode Multi ports).</td></tr>
+        <tr><td><span class="mono">0x01</span> / <span class="mono">0x02</span></td><td><span class="mono">CMD_FREQUENCY</span> / <span class="mono">CMD_BANDWIDTH</span></td><td>4-byte big-endian uint32 in Hz.</td></tr>
+        <tr><td><span class="mono">0x03</span> / <span class="mono">0x04</span> / <span class="mono">0x05</span></td><td><span class="mono">CMD_TXPOWER</span> / <span class="mono">CMD_SF</span> / <span class="mono">CMD_CR</span></td><td>1-byte value: TX power (dBm), Spreading Factor (5..12), Coding Rate (5..8).</td></tr>
+        <tr><td><span class="mono">0x06</span> / <span class="mono">0x07</span></td><td><span class="mono">CMD_RADIO_STATE</span> / <span class="mono">CMD_RADIO_LOCK</span></td><td>1 byte (<span class="mono">0x00=OFF</span>, <span class="mono">0x01=ON</span>, <span class="mono">0xFF=ASK</span>).</td></tr>
+        <tr><td><span class="mono">0x08</span></td><td><span class="mono">CMD_DETECT</span></td><td>Send payload <span class="mono">0x73 (DETECT_REQ)</span>; device replies <span class="mono">0x46 (DETECT_RESP)</span>!</td></tr>
+        <tr><td><span class="mono">0x0A</span> / <span class="mono">0x0F</span></td><td><span class="mono">CMD_LEAVE</span> / <span class="mono">CMD_READY</span></td><td>Leave resets KISS session; <span class="mono">CMD_READY</span> indicates flow-controlled buffer free for next packet.</td></tr>
+        <tr><td><span class="mono">0x0B</span> / <span class="mono">0x0C</span></td><td><span class="mono">CMD_ST_ALOCK</span> / <span class="mono">CMD_LT_ALOCK</span></td><td>2-byte big-endian duty-cycle locks (<span class="mono">percent * 100</span> for short/long airtime limits).</td></tr>
+        <tr><td><span class="mono">0x21..0x29</span></td><td>Telemetry (<span class="mono">STAT_RX, TX, RSSI, SNR, CHTM, PHYPRM, BAT, CSMA, TEMP</span>)</td><td>RNode reports SNR/RSSI right before <span class="mono">CMD_DATA</span> so Packet attaches <span class="mono">rssi</span>, <span class="mono">snr</span>, and <span class="mono">q</span>!</td></tr>
+        <tr><td><span class="mono">0x48 / 0x49 / 0x50</span></td><td><span class="mono">CMD_PLATFORM / MCU / FW_VERSION</span></td><td>Platform IDs: <span class="mono">AVR=0x90</span>, <span class="mono">ESP32=0x80</span>, <span class="mono">NRF52=0x70</span>.</td></tr>
+        <tr><td><span class="mono">0x90</span></td><td><span class="mono">CMD_ERROR</span></td><td>Payload error codes: <span class="mono">0x01 INITRADIO</span>, <span class="mono">0x02 TXFAILED</span>, <span class="mono">0x03 EEPROM_LOCKED</span>, <span class="mono">0x04 QUEUE_FULL</span>, <span class="mono">0x05 MEMORY_LOW</span>, <span class="mono">0x06 MODEM_TIMEOUT</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>RNode Multi Sub-Interface KISS Opcodes (<span class="mono">RNodeMultiInterface.py</span>)</h2>
+    <p>
+      Multi-radio RNode hardware supports up to <span class="mono">MAX_SUBINTERFACES = 11</span> independent transceivers over one USB cable, selected via virtual ports (<span class="mono">vport</span> <span class="mono">0..10</span>). At boot, send <span class="mono">[CMD_DETECT, DETECT_REQ]</span>, <span class="mono">[CMD_FW_VERSION, 0x00]</span>, <span class="mono">[CMD_PLATFORM, 0x00]</span>, <span class="mono">[CMD_MCU, 0x00]</span>, and <span class="mono">[CMD_INTERFACES, 0x00]</span>. Each 2-byte <span class="mono">CMD_INTERFACES (0x71)</span> reply reports subinterface transceiver types in order from vport 0 upward (<span class="mono">0x00/0x01/0x02 = SX127X</span>, <span class="mono">0x10/0x11 = SX126X</span>, <span class="mono">0x20/0x21 = SX128X</span>).
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Opcode</th>
+          <th>Constant</th>
+          <th>Multi-Radio Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x1F</span></td><td><span class="mono">CMD_SEL_INT</span></td><td>Prefix every outbound config command or <span class="mono">CMD_DATA</span> frame with <span class="mono">[FEND, 0x1F, vport_index, FEND]</span> to route settings/packets to that radio port (and updates <span class="mono">selected_index</span> when received inbound).</td></tr>
+        <tr><td><span class="mono">0x71</span></td><td><span class="mono">CMD_INTERFACES</span></td><td>Probes available radio ports; device replies <span class="mono">[vport_id, chip_type]</span> per radio module.</td></tr>
+        <tr><td><span class="mono">0x00, 0x10, 0x20, 0x70, 0x75, 0x90, 0xA0, 0xB0, 0xC0, 0xD0, 0xE0, 0xF0</span></td><td><span class="mono">CMD_INT0_DATA .. CMD_INT11_DATA</span></td><td>Legacy/direct subinterface data command opcodes accepted in inbound KISS frames for vports <span class="mono">0..11</span> (note <span class="mono">0x90</span> overlaps <span class="mono">CMD_ERROR</span> and <span class="mono">0xC0</span> overlaps <span class="mono">FEND</span>—rely on <span class="mono">CMD_SEL_INT + CMD_DATA (0x00)</span> for standard multi-radio traffic).</td></tr>
+        <tr><td><span class="mono">0x30 / 0x40..0x46 / 0x51 / 0x55</span></td><td><span class="mono">CMD_BLINK, CMD_RANDOM, CMD_FB_EXT/READ/WRITE, CMD_BT_CTRL, CMD_ROM_READ, CMD_RESET</span></td><td>Auxiliary hardware commands: <span class="mono">CMD_FB_WRITE</span> paints 64px wide (8 bytes/line) monochrome OLED frames; <span class="mono">[CMD_RESET, 0xF8]</span> triggers hard reboot + 2.25s settle wait.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Config Keys</h2>
+    <p><strong>Single RNode:</strong> <span class="mono">port</span>, <span class="mono">frequency</span>, <span class="mono">bandwidth</span>, <span class="mono">txpower</span>, <span class="mono">spreadingfactor</span>, <span class="mono">codingrate</span>, <span class="mono">flow_control</span>, <span class="mono">id_interval</span>, <span class="mono">id_callsign</span> (max 32B CW/beacon ID), <span class="mono">airtime_limit_short</span>, <span class="mono">airtime_limit_long</span>. <strong>RNode Multi:</strong> Parent defines <span class="mono">port</span>, <span class="mono">id_interval</span>, <span class="mono">id_callsign</span>, plus nested subinterface blocks <span class="mono">[[[Name]]]</span> with <span class="mono">interface_enabled</span>, <span class="mono">vport</span> (<span class="mono">0..10</span>), <span class="mono">outgoing</span>, and per-radio LoRa tuning keys.</p>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never set <span class="mono">CMD_RADIO_STATE = 0x01 (ON)</span> before sending frequency, bandwidth, TX power, spreading factor, coding rate, and confirming firmware &gt;= 1.52.</li>
+        <li>Never skip KISS unescaping on telemetry bytes (for example, an RSSI/frequency byte equal to <span class="mono">0xC0</span> or <span class="mono">0xDB</span> is escaped inside the KISS frame!).</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./udp.html">&larr; UDP Interface</a>
+      <a href="./serial-kiss.html">Next: Serial, KISS &amp; AX.25 &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

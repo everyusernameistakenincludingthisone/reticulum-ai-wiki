@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Storage — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./stamps.html">&larr; Stamps</a>
+        <a href="./discovery.html">Next: Discovery &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / storage.html · Source: RNS/Storage.py</p>
+    <h1>Storage</h1>
+    <p class="lead">
+      Without a notebook, shutting off your device would make it forget every friend's public key, forget which announces were spammy, and accidentally forward duplicate echoes it heard five seconds ago. Storage keeps fast bounded notebooks in memory and saves important long-term memories cleanly to disk.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      <strong>Storage</strong> isolates persistence and rate-limiting structures away from routing logic: bounded columnar announce-rate tracking (<span class="mono">AnnounceRateTable</span>), fixed-memory two-generation duplicate packet rejection (<span class="mono">PacketHashlist</span>), SQLite-backed <span class="mono">KnownDestinationsStore</span>, and raw announce byte caching (<span class="mono">AnnounceCache</span>).
+    </p>
+
+    <h2>Four Core Data Structures &amp; Exact Rules</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Component</th>
+          <th>Purpose &amp; Storage Backing</th>
+          <th>Exact Limits &amp; Rules</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">AnnounceRateTable</span></td>
+          <td>Tracks per-destination announce frequency without leaking RAM.</td>
+          <td>Stores dense columnar arrays per <span class="mono">destination_hash</span>: ring of up to <span class="mono">max_timestamps = 16</span> doubles, violation counter, and <span class="mono">blocked_until</span>. Enforces <span class="mono">DEFAULT_AR_TARGET = 3600s</span>, <span class="mono">grace = 5</span>, <span class="mono">penalty = 0</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">PacketHashlist</span></td>
+          <td>O(1) duplicate packet detection using bounded RAM &amp; SQLite persistence.</td>
+          <td>Two generation buckets (<span class="mono">current</span> + <span class="mono">previous</span>, each width = 32B packet hash). Rotates when <span class="mono">len(current)</span> hits ceiling so total RAM stays hard-bounded!</td>
+        </tr>
+        <tr>
+          <td><span class="mono">KnownDestinationsStore</span></td>
+          <td>SQLite store in <span class="mono">storage/known_destinations.db</span> saving public keys, app_data, stamps, and ratchets.</td>
+          <td>Flushes batched dirty records periodically or on clean shutdown. Preserves legacy flat-file migration (<span class="mono">storage/known_destinations</span> msgpack + <span class="mono">storage/ratchets/</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">AnnounceCache</span></td>
+          <td>Stores raw announce packets in <span class="mono">storage/cache/announces/</span> by full packet hash.</td>
+          <td>Used by Transport to reply immediately to <span class="mono">PATH_REQUEST</span> queries and <span class="mono">CACHE_REQUEST</span> packets without storing entire routing graphs.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>SQLite Schema (<span class="mono">known_destinations.db</span>)</h2>
+    <p>
+      In-memory tables always serve live Transport reads, while <span class="mono">KnownDestinationsStore</span> flushes dirty upserts/deletes in batches of up to 4,096 rows inside <span class="mono">SAVEPOINT</span> transactions (quarantining corrupt rows per-row rather than aborting valid neighbors). Configure connections with <span class="mono">PRAGMA journal_mode=WAL</span>, <span class="mono">PRAGMA synchronous=NORMAL</span>, <span class="mono">PRAGMA journal_size_limit=8388608</span>, and <span class="mono">PRAGMA user_version = 0</span>.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Table</th>
+          <th>Columns &amp; Exact SQLite Types</th>
+          <th>Notes &amp; Conflict Key</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">known_destinations</span></td>
+          <td>
+            <span class="mono">destination_hash BLOB PRIMARY KEY</span>,
+            <span class="mono">last_heard REAL NOT NULL</span>,
+            <span class="mono">packet_hash BLOB</span>,
+            <span class="mono">public_key BLOB NOT NULL</span>,
+            <span class="mono">app_data BLOB</span>,
+            <span class="mono">used REAL NOT NULL DEFAULT 0</span>,
+            <span class="mono">stamp BLOB</span>,
+            <span class="mono">stamp_value REAL</span>,
+            <span class="mono">lr_cost REAL</span>,
+            <span class="mono">identity_hash BLOB NOT NULL</span>
+          </td>
+          <td><span class="mono">identity_hash = SHA-256(public_key)[:16]</span>. Upsert <span class="mono">ON CONFLICT(destination_hash) DO UPDATE</span> updates all 9 non-PK fields.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">ratchets</span></td>
+          <td>
+            <span class="mono">destination_hash BLOB PRIMARY KEY</span>,
+            <span class="mono">ratchet BLOB NOT NULL</span>,
+            <span class="mono">received REAL NOT NULL</span>
+          </td>
+          <td>Upsert <span class="mono">ON CONFLICT(destination_hash) DO UPDATE SET ratchet=excluded.ratchet, received=excluded.received</span>. Purged whenever destination is deleted.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Binary Persistence Formats (<span class="mono">announce_rate_table</span> &amp; <span class="mono">packet_hashlist.raw</span>)</h2>
+    <ul>
+      <li><strong><span class="mono">AnnounceRateTable</span> Header (16B) + Columns:</strong> Bytes <span class="mono">[0..6] = "RNSART"</span> magic, byte <span class="mono">6 = 0x01</span> version, byte <span class="mono">7 = 0x00</span> flags, byte <span class="mono">8 = max_ts</span> (default <span class="mono">16</span>), byte <span class="mono">9 = keylen</span> (default <span class="mono">16</span>), bytes <span class="mono">[10..12] = uint16_le(0)</span>, bytes <span class="mono">[12..16] = uint32_le(count)</span>. Followed sequentially by column arrays: <span class="mono">keys (count * keylen)</span>, <span class="mono">last (float64_le * count)</span>, <span class="mono">blocked (float64_le * count)</span>, <span class="mono">viol (int32_le * count)</span>, <span class="mono">ts_len (uint8 * count)</span>, <span class="mono">ts_head (uint8 * count)</span>, and flat ring <span class="mono">ts (float64_le * count * max_ts)</span>. Total byte length must equal <span class="mono">16 + count * (keylen + 22 + max_ts * 8)</span>.</li>
+      <li><strong><span class="mono">PacketHashlist</span> Bucketed Memory &amp; <span class="mono">packet_hashlist.raw</span>:</strong> Uses <span class="mono">16,384</span> (<span class="mono">2^14</span>) byte-array buckets indexed by <span class="mono">(hash[0] | (hash[1] &lt;&lt; 8)) &amp; 0x3FFF</span> across <span class="mono">current</span> + <span class="mono">previous</span> generations. Calls <span class="mono">swap()</span> whenever <span class="mono">len(packet_hashlist) &gt; hashlist_maxsize // 2</span> (500,000 entries), persisting current hashes sequentially in raw 32-byte chunks.</li>
+      <li><strong>Atomic Temp-Write + Rename &amp; Gradual Culling:</strong> Legacy file updates write to a temporary <span class="mono">.tmp</span> / <span class="mono">.out</span> file first and atomically <span class="mono">replace()</span> the final path. <span class="mono">AnnounceRateTable.cull(now, ttl, max_scan=1024)</span> uses a rolling scan cursor (<span class="mono">_cursor</span>) to prune stale entries without locking Transport queues.</li>
+    </ul>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never keep an unbounded set of all seen packet hashes in memory—always rotate a two-generation bounded structure (<span class="mono">current</span> / <span class="mono">previous</span>).</li>
+        <li>Never write partial identity or ratchet files directly over existing files without atomic write-and-rename or SQLite transactions.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./stamps.html">&larr; Stamps</a>
+      <a href="./discovery.html">Next: Discovery &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>I2P Interface + Step-by-Step Setup — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./pipe.html">&larr; Pipe Interface</a>
+        <a href="./weave.html">Next: Weave Interface &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / i2p.html · Source: RNS/Interfaces/I2PInterface.py</p>
+    <h1>I2P Interface + Setup Guide</h1>
+    <p class="lead">
+      Want two Reticulum nodes to find and connect to each other over the global internet WITHOUT either person ever knowing the other's real IP address or opening home router firewall ports? I2P builds encrypted garlic tunnels entirely peer-to-peer and gives your node a permanent <span class="mono">.b32.i2p</span> address you can reach from anywhere in the world.
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>I2P Interface</strong> integrates natively with a local I2P router (such as <span class="mono">i2pd</span> or Java I2P) via its <strong>SAM v3 TCP API</strong> (<span class="mono">127.0.0.1:7656</span>). It manages persistent I2P destination keypairs inside Reticulum's storage directory, creates server tunnels (<span class="mono">connectable = True</span>) for incoming <span class="mono">.b32.i2p</span> peers, dials remote <span class="mono">.b32.i2p</span> peer strings, and sends HDLC (or KISS) framed Reticulum packets inside I2P SAM streams.
+    </p>
+
+    <h2>Step-by-Step I2P Daemon Setup (Required Before Running)</h2>
+    <p>I2P does not run inside Reticulum itself—Reticulum talks to an external I2P router daemon on your machine over localhost. Follow these exact setup steps:</p>
+    <ol>
+      <li><strong>Install an I2P Router:</strong> Install <strong><span class="mono">i2pd</span></strong> (lightweight C++ I2P router recommended for servers and SBCs) or standard Java I2P from your OS package manager or official distribution.</li>
+      <li><strong>Enable the SAM v3 Bridge:</strong> Edit <span class="mono">/etc/i2pd/i2pd.conf</span> (or Windows/macOS equivalent) and ensure the <span class="mono">[sam]</span> section has <span class="mono">enabled = true</span>, <span class="mono">address = 127.0.0.1</span>, and <span class="mono">port = 7656</span>. Leave bandwidth defaults reasonable (at least 128 KB/s recommended so tunnel build succeeds quickly).</li>
+      <li><strong>Start &amp; Verify I2P Service:</strong> Start the <span class="mono">i2pd</span> daemon and wait 1 to 3 minutes for initial peer-to-peer NetDB integration and exploratory tunnel construction. Confirm port <span class="mono">127.0.0.1:7656</span> is listening!</li>
+      <li><strong>Configure Reticulum's <span class="mono">I2PInterface</span> Section:</strong> Add an <span class="mono">I2PInterface</span> block inside Reticulum's config file with <span class="mono">connectable = yes</span> (to generate and publish your own <span class="mono">.b32.i2p</span> listening address) and/or a <span class="mono">peers = &lt;hash&gt;.b32.i2p</span> list of remote I2P nodes to connect to.</li>
+      <li><strong>Save Your Generated <span class="mono">.b32.i2p</span> Address:</strong> Check Reticulum startup logs or Discovery announcements for your node's <span class="mono">&lt;52 chars&gt;.b32.i2p</span> address so friends (or TCP/Backbone bridges with <span class="mono">i2p_tunneled = yes</span>) can reach you—no port forwarding needed!</li>
+    </ol>
+
+    <h2>Exact SAM v3 Protocol Flow &amp; Wire Specifications</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Step / Parameter</th>
+          <th>Exact Specification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>SAM Bridge Address</td><td>TCP <span class="mono">127.0.0.1:7656</span> (stream control socket + forwarded connection socket).</td></tr>
+        <tr><td>Handshake Line</td><td>Send <span class="mono">HELLO VERSION MIN=3.0 MAX=3.1\n</span>; verify <span class="mono">HELLO REPLY RESULT=OK</span>.</td></tr>
+        <tr><td>Keypair Generation &amp; Path</td><td>Issue <span class="mono">DEST GENERATE SIGNATURE_TYPE=7\n</span> (EdDSA Ed25519) if no keyfile exists yet. Save full private key string in <span class="mono">storage/i2p/&lt;sha256(sha256(name)+sha256(transport_id_hash))&gt;.i2p</span> (supports legacy format too).</td></tr>
+        <tr><td>Server Session &amp; Accept</td><td>Create <span class="mono">SESSION CREATE STYLE=STREAM ID=&lt;id&gt; DESTINATION=&lt;privkey&gt;</span>, bind a local TCP server port forwarding accepted SAM <span class="mono">STREAM ACCEPT</span> sockets into <span class="mono">I2PInterfacePeer</span> instances.</td></tr>
+        <tr><td>Client Dialing Peer</td><td>Create transient SAM destination, open <span class="mono">SESSION CREATE STYLE=STREAM</span>, issue <span class="mono">STREAM CONNECT ID=&lt;id&gt; DESTINATION=&lt;peer.b32.i2p&gt; SILENT=false</span>, then transfer raw HDLC (<span class="mono">0x7E</span>) or KISS packets over the socket.</td></tr>
+        <tr><td>Keepalive &amp; Watchdog</td><td><span class="mono">I2P_PROBE_AFTER = 10s</span> (if idle &gt; 10s write empty keepalive <span class="mono">0x7E 0x7E</span>; if silent &gt; 20s mark tunnel STALE); <span class="mono">I2P_READ_TIMEOUT = 45s</span> (tear down &amp; reconnect after <span class="mono">RECONNECT_WAIT = 15s</span>).</td></tr>
+        <tr><td><span class="mono">HW_MTU</span> &amp; Config Keys</td><td><span class="mono">HW_MTU = 262,144</span>, <span class="mono">AUTOCONFIGURE_MTU = True</span>, <span class="mono">BITRATE_GUESS = 256,000</span> bps. Keys: <span class="mono">peers</span> (list), <span class="mono">connectable</span> (bool), <span class="mono">ifac_size</span>, <span class="mono">ifac_netname</span>, <span class="mono">ifac_netkey</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never expect instant sub-second SAM connects—I2P garlic tunnel establishment normally takes 15–60 seconds on startup. Retry gracefully in background without crashing the daemon!</li>
+        <li>Never omit the empty double-flag keepalive <span class="mono">[0x7E, 0x7E]</span> heartbeat; idle I2P streams silently drop without keepalives.</li>
+        <li>Never confuse <span class="mono">I2PInterface</span>'s permanent key storage with transient client sockets: server keyfiles MUST persist across reboots so your <span class="mono">.b32.i2p</span> address stays stable.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./pipe.html">&larr; Pipe Interface</a>
+      <a href="./weave.html">Next: Weave Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

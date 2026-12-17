@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resource — Core Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./buffer.html">&larr; Buffer</a>
+        <a href="./stamps.html">Next: Stamps &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#core">core</a> / resource.html · Source: RNS/Resource.py</p>
+    <h1>Resource</h1>
+    <p class="lead">
+      Suppose you want to send a 10-megabyte photo or a full program file over a Link whose tiny envelope only holds 464 bytes at a time. Resource squeezes the data down with compression, chops giant files into 1-megabyte chapters, cuts each chapter into numbered puzzle pieces with 4-byte fingerprints, slides a smart window of pieces across, and returns an unforgeable cryptographic receipt once every piece locks into place.
+    </p>
+
+    <h2>Why This Module Exists</h2>
+    <p>
+      <strong>Resource</strong> enables reliable, flow-controlled, encrypted transfer of arbitrarily large buffers or files (including optional MsgPack metadata) across an active Link—handling compression, segmentation, selective retransmission, and final proof verification.
+    </p>
+
+    <h2>Exact Segmentation, Compression &amp; Window Constants</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Exact Value</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">SDU</span></td><td><span class="mono">link.sdu</span> (default <span class="mono">464</span> bytes; clamped to Link MTU)</td><td>Maximum encrypted byte chunk size per Resource part packet (<span class="mono">context = RESOURCE (0x01)</span>).</td></tr>
+        <tr><td><span class="mono">MAX_EFFICIENT_SIZE</span></td><td><span class="mono">1,048,575</span> bytes (1 MB - 1)</td><td>Files larger than this split into sequential Segments (<span class="mono">i = 1..l</span>), fitting 3-byte segment sizes.</td></tr>
+        <tr><td><span class="mono">AUTO_COMPRESS_MAX_SIZE</span></td><td><span class="mono">64 MB</span> (67,108,864 B)</td><td>Upper size bound for automatic <span class="mono">bz2</span> compression before encryption.</td></tr>
+        <tr><td><span class="mono">METADATA_MAX_SIZE</span></td><td><span class="mono">16,777,215</span> bytes (<span class="mono">0xFFFFFF</span>)</td><td>When metadata exists on segment 1, prepend 3-byte big-endian length + msgpack metadata before file data!</td></tr>
+        <tr><td><span class="mono">RANDOM_HASH_SIZE</span></td><td><span class="mono">4</span> bytes</td><td>Random nonce prepended BEFORE encrypting payload so identical files produce unique ciphertext and hashes.</td></tr>
+        <tr><td><span class="mono">MAPHASH_LEN</span></td><td><span class="mono">4</span> bytes</td><td>Each part's short tag: <span class="mono">SHA-256(part_ciphertext || random_hash)[:4]</span>. Guard collision search span = <span class="mono">COLLISION_GUARD_SIZE = 75 + WINDOW_MAX</span>.</td></tr>
+        <tr><td>Sliding Window Bounds</td><td>Init <span class="mono">4</span>, Min <span class="mono">2</span>, Very Slow <span class="mono">4</span>, Slow <span class="mono">10</span>, Fast <span class="mono">75</span></td><td>Thresholds: <span class="mono">RATE_FAST = 6,250 B/s</span> (50 kbps), <span class="mono">RATE_VERY_SLOW = 250 B/s</span> (2 kbps).</td></tr>
+        <tr><td>Timers &amp; Retries</td><td><span class="mono">MAX_RETRIES = 16</span>, <span class="mono">MAX_ADV_RETRIES = 4</span></td><td>Part timeout factor = <span class="mono">4</span> (or <span class="mono">2</span> once RTT measured); Proof timeout factor = <span class="mono">3</span>; HMU wait = <span class="mono">3.5</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Payload Assembly &amp; Hashes (Exact Order)</h2>
+    <ol>
+      <li>If <span class="mono">metadata</span> is attached (segment 1 only): pack msgpack <span class="mono">packed_meta</span>, prepend 3-byte big-endian length <span class="mono">len(packed_meta)</span>, then append file bytes.</li>
+      <li>If <span class="mono">auto_compress</span> shrinks the result (and size &lt;= 64 MB), compress with <span class="mono">bz2</span> and set flag <span class="mono">c = 1</span>.</li>
+      <li>Prepend <span class="mono">4</span> random bytes (<span class="mono">random_hash</span>), then encrypt the ENTIRE stream via <span class="mono">link.encrypt(...)</span> (<span class="mono">e = 1</span>). Notice parts carry <span class="mono">context = RESOURCE (0x01)</span> and are NOT encrypted a second time per packet!</li>
+      <li>Compute <span class="mono">resource_hash = SHA-256(unencrypted_data_with_meta + random_hash)</span> (32 bytes) and <span class="mono">expected_proof = SHA-256(unencrypted_data_with_meta + resource_hash)</span> (32 bytes).</li>
+      <li>Slice ciphertext into <span class="mono">SDU</span>-byte parts; compute each part's 4-byte <span class="mono">map_hash = SHA-256(part_bytes + random_hash)[:4]</span>.</li>
+    </ol>
+
+    <h2>Exact Wire Formats for Advertisement, Requests, HMU &amp; Proof</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Context Hex</th>
+          <th>Wire Format &amp; Keys</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">0x02 RESOURCE_ADV</span></td>
+          <td>MsgPack map (encrypted via Link): <span class="mono">"t"</span> transfer size, <span class="mono">"d"</span> uncompressed data size, <span class="mono">"n"</span> total parts, <span class="mono">"h"</span> 32B resource hash, <span class="mono">"r"</span> 4B random hash, <span class="mono">"o"</span> original hash, <span class="mono">"i"</span> segment index (1-based), <span class="mono">"l"</span> total segments, <span class="mono">"q"</span> request_id or null, <span class="mono">"f"</span> flags byte (<span class="mono">bit0:e, bit1:c, bit2:s split, bit3:u request, bit4:p response, bit5:x metadata, bit6:a app_flag</span>), <span class="mono">"m"</span> initial 4B-concatenated hashmap (OR empty <span class="mono">b""</span> if packed size &gt; MDU!).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x03 RESOURCE_REQ</span></td>
+          <td>Byte 0 = <span class="mono">0x00</span> (not exhausted), <span class="mono">0xFF</span> (HMU exhausted — next 4B are last known <span class="mono">map_hash</span>), or <span class="mono">0xFE</span> (hashmap was empty). Followed by <span class="mono">32B resource_hash</span>, then concatenated 4-byte requested <span class="mono">map_hash</span>es.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x04 RESOURCE_HMU</span></td>
+          <td><span class="mono">32B resource_hash || umsgpack([segment_int, hashmap_bytes])</span> delivering subsequent hashmap pages.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x05 RESOURCE_PRF</span></td>
+          <td>Unencrypted <span class="mono">PROOF</span> packet (<span class="mono">64B</span>): <span class="mono">resource_hash (32B) || expected_proof (32B)</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x06 / 0x07</span> Cancel</td>
+          <td><span class="mono">RESOURCE_ICL</span> (sender abort) or <span class="mono">RESOURCE_RCL</span> (receiver reject): Encrypted <span class="mono">32B resource_hash</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never double-encrypt <span class="mono">RESOURCE (0x01)</span> packets inside Packet packing—the stream is already Token-encrypted before splitting into parts!</li>
+        <li>Never cram a huge hashmap inside <span class="mono">RESOURCE_ADV</span> if its packed length exceeds <span class="mono">link.mdu</span>: set <span class="mono">"m": b""</span> and deliver pages via <span class="mono">RESOURCE_HMU</span> when the receiver requests <span class="mono">0xFE</span>.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./buffer.html">&larr; Buffer</a>
+      <a href="./stamps.html">Next: Stamps &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

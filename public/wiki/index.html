@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reticulum Pure Core Wiki — Static Index</title>
+  <link rel="stylesheet" href="./wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./ai-start.html">AI Start</a>
+        <a href="./core/reticulum.html">Core</a>
+        <a href="./crypto/x25519.html">Crypto</a>
+        <a href="./interfaces/interface-base.html">Interfaces</a>
+        <a href="./utilities/utilities.html">Utilities</a>
+        <a href="../index.html">Interactive Hub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb">wiki / index.html · Pure RNS Core Static Documentation</p>
+    <h1>Reticulum Pure Core Wiki</h1>
+    <p class="lead">
+      Imagine sending secret postcards across walkie-talkies, USB radios, house Wi-Fi, and internet bridges without needing cell towers, usernames, or phone numbers. Every separate HTML file below explains one piece of Reticulum simply enough for a 10-year-old, while spelling out every single byte, number, timer, and rule an AI needs to build the whole backend engine cleanly.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Start Here Before Writing Code</span>
+      If you are pointing an AI at this site to build Reticulum, open <a href="./ai-start.html">ai-start.html</a> first. It tells the AI to ask which language you want (recommending Rust or Go), ask which interfaces you want, and follow every exact byte specification with zero guesswork and zero code snippets copied.
+    </div>
+
+    <h2 id="entry">1. AI Entry Point</h2>
+    <div class="grid">
+      <a class="card" href="./ai-start.html">
+        <strong>ai-start.html</strong>
+        <span>The mandatory interview guide: asks Rust or Go, asks interfaces, sets pure core boundaries, and gives the build order.</span>
+      </a>
+    </div>
+
+    <h2 id="core">2. Core Engine (<span class="mono">core/</span>)</h2>
+    <div class="grid">
+      <a class="card" href="./core/reticulum.html"><strong>Reticulum Orchestrator</strong><span>Global 500-byte rules, config file keys, and how multiple apps share one radio daemon on ports 37428 and 37429.</span></a>
+      <a class="card" href="./core/identity.html"><strong>Identity</strong><span>512-bit public keys, 16-byte addresses, wax-seal signatures, and secret ratchet keys.</span></a>
+      <a class="card" href="./core/destination.html"><strong>Destination</strong><span>Named mailboxes, dot-free address hashing, announce packet byte layout, and proof policies.</span></a>
+      <a class="card" href="./core/packet.html"><strong>Packet</strong><span>Exact 19-byte and 35-byte wire headers, flag bitmasks, all 21 context codes, and delivery receipts.</span></a>
+      <a class="card" href="./core/transport.html"><strong>Transport</strong><span>Hop-by-hop routing, Path/Reverse/Link tables, 7-mode announce matrix, IFAC masking, Path Requests, and Tunnel synthesis.</span></a>
+      <a class="card" href="./core/link.html"><strong>Link</strong><span>3-step ECDH tunnel handshake, dynamic MTU negotiation, keepalives, Link Identify, and RPC Request/Response.</span></a>
+      <a class="card" href="./core/channel.html"><strong>Channel</strong><span>Numbered message delivery inside a Link with 6-byte envelopes and sliding retries.</span></a>
+      <a class="card" href="./core/buffer.html"><strong>Buffer</strong><span>Two-way continuous streams layered on Channel with 2-byte stream headers and optional bz2 compression.</span></a>
+      <a class="card" href="./core/resource.html"><strong>Resource</strong><span>Giant file transfers split into 1 MB segments, bz2 compression, 4-byte map hashes, and SHA-256 proofs.</span></a>
+      <a class="card" href="./core/stamps.html"><strong>Stamps</strong><span>Proof-of-work puzzles, keystamps, exact fixed-point cost math, and full 256-entry TAB constants.</span></a>
+      <a class="card" href="./core/storage.html"><strong>Storage</strong><span>Persistent SQLite schema, AnnounceRateTable binary format, and duplicate packet hashlist buckets.</span></a>
+      <a class="card" href="./core/discovery.html"><strong>Discovery</strong><span>Public bridge interface announcements, exact msgpack key tags, and blackhole trust filtering.</span></a>
+      <a class="card" href="./core/resolver.html"><strong>Resolver</strong><span>Empty hook reserved in core RNS for future decentralized name lookup.</span></a>
+      <a class="card" href="./core/test-vectors.html"><strong>Known-Good Test Vectors</strong><span>Deterministic hex check vectors for hashes, HKDF, Ed25519, Token, Packets, HDLC, IFAC, and Stamps.</span></a>
+    </div>
+
+    <h2 id="crypto">3. Cryptography (<span class="mono">crypto/</span>)</h2>
+    <div class="grid">
+      <a class="card" href="./crypto/x25519.html"><strong>X25519 Key Exchange</strong><span>32-byte secret color-mixing agreement for single packets and Links.</span></a>
+      <a class="card" href="./crypto/ed25519.html"><strong>Ed25519 Signatures</strong><span>Unforgeable 64-byte digital seals verifying announces, links, and proofs.</span></a>
+      <a class="card" href="./crypto/hkdf-sha256.html"><strong>HKDF &amp; SHA-256</strong><span>64-byte key stretching and 10-byte / 16-byte / 32-byte hash truncation rules.</span></a>
+      <a class="card" href="./crypto/token-aes-hmac.html"><strong>Token (AES-256-CBC + HMAC)</strong><span>Trimmed 48-byte-overhead lockbox removing timestamps and version bytes.</span></a>
+    </div>
+
+    <h2 id="interfaces">4. Network Interfaces (<span class="mono">interfaces/</span>)</h2>
+    <div class="grid">
+      <a class="card" href="./interfaces/interface-base.html"><strong>Interface Base</strong><span>Universal radio/cable contract, all 7 routing modes, IFAC masking, and burst-limiting math.</span></a>
+      <a class="card" href="./interfaces/local.html"><strong>Local Interface</strong><span>Unix abstract socket and loopback 37428 connection letting local apps share one daemon.</span></a>
+      <a class="card" href="./interfaces/auto.html"><strong>Auto Interface</strong><span>Zero-setup IPv6 link-local multicast neighbor discovery on ports 29716 and 42671.</span></a>
+      <a class="card" href="./interfaces/tcp.html"><strong>TCP Interface</strong><span>Internet and LAN TCP bridges using HDLC or KISS framing with keepalives.</span></a>
+      <a class="card" href="./interfaces/backbone.html"><strong>Backbone Interface</strong><span>High-throughput non-blocking TCP hub with 1 MB MTU and queue backpressure.</span></a>
+      <a class="card" href="./interfaces/udp.html"><strong>UDP Interface</strong><span>Unframed raw datagrams pushed directly over local IP networks.</span></a>
+      <a class="card" href="./interfaces/rnode.html"><strong>RNode &amp; RNode Multi</strong><span>LoRa hardware radio KISS protocol, multi-vport opcodes, SNR/RSSI telemetry, and airtime locks.</span></a>
+      <a class="card" href="./interfaces/serial-kiss.html"><strong>Serial, KISS &amp; AX.25</strong><span>Direct wired serial HDLC, TNC KISS modems, and 16-byte amateur radio AX.25 headers.</span></a>
+      <a class="card" href="./interfaces/pipe.html"><strong>Pipe Interface</strong><span>HDLC packet piping over standard input/output to any external program.</span></a>
+      <a class="card" href="./interfaces/i2p.html"><strong>I2P Interface + Setup</strong><span>Step-by-step I2P SAM v3 setup and persistent hidden .b32.i2p tunnels.</span></a>
+      <a class="card" href="./interfaces/weave.html"><strong>Weave Interface</strong><span>Weave mesh hardware WDLC endpoint switching and 1,024-byte fixed MTU.</span></a>
+    </div>
+
+    <h2 id="utilities">5. Command-Line Utilities (<span class="mono">utilities/</span>)</h2>
+    <div class="grid">
+      <a class="card" href="./utilities/utilities.html"><strong>All 12 Built-In RNS Tools</strong><span>Daemon, status, path lookup, ping probe, identity tool, file copy, remote shell, git over RNS, and radio flasher.</span></a>
+    </div>
+
+    <div class="footer-nav">
+      <span>Pure RNS Core · Static Wiki Root</span>
+      <a href="./ai-start.html">Next: AI Start Interview &rarr;</a>
+    </div>
+  </main>
+  <script src="./wiki-nav.js" defer></script>
+</body>
+</html>

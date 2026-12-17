@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auto Interface — Interface Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./local.html">&larr; Local Interface</a>
+        <a href="./tcp.html">Next: TCP Interface &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#interfaces">interfaces</a> / auto.html · Source: RNS/Interfaces/AutoInterface.py</p>
+    <h1>Auto Interface</h1>
+    <p class="lead">
+      Turn on two computers on the same home Wi-Fi or Ethernet switch and you do not want to type a single IP address. Auto Interface calls out across local IPv6 link-local multicast every 1.6 seconds to say "Hey, I speak Reticulum!" and automatically discovers nearby devices in seconds.
+    </p>
+
+    <h2>Why This Interface Exists</h2>
+    <p>
+      <strong>Auto Interface</strong> provides zero-configuration peer discovery and direct UDP data exchange over local LAN/Wi-Fi networks using IPv6 link-local addresses—requiring no DHCP reservations, no static host tables, and no internet access.
+    </p>
+
+    <h2>Exact Ports, Multicast Group Formula &amp; Timers</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Exact Value / Formula</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Default Ports</td><td>Discovery UDP = <span class="mono">29716</span>; Data UDP = <span class="mono">42671</span>.</td></tr>
+        <tr><td>Group Address Formula</td><td>SHA-256(<span class="mono">group_id</span>, default UTF-8 <span class="mono">"reticulum"</span>): embed hash bytes into IPv6 multicast prefix <span class="mono">ff&lt;addr_type&gt;&lt;scope&gt;:...</span> (default temporary <span class="mono">addr_type="1"</span>, link-local <span class="mono">scope="2"</span> &rarr; <span class="mono">ff12:...</span>).</td></tr>
+        <tr><td>Discovery Beacon &amp; Auth</td><td>Every <span class="mono">ANNOUNCE_INTERVAL = 1.6s</span>, transmit peer token = <span class="mono">SHA-256(group_id || link_local_ip_utf8)</span> (32B) to multicast discovery port! Peers verify the token matches sender IPv6 address.</td></tr>
+        <tr><td>Multicast Echo &amp; Peer Expiry</td><td><span class="mono">MCAST_ECHO_TIMEOUT = 6.5s</span> (warning if no multicast self-echo seen); <span class="mono">PEERING_TIMEOUT = 22.0s</span> (drop vanished peer); cleanup interval = <span class="mono">4.0s</span>.</td></tr>
+        <tr><td><span class="mono">HW_MTU</span> &amp; Dedupe</td><td><span class="mono">1,196</span> bytes (<span class="mono">FIXED_MTU = True</span>); bitrate = <span class="mono">10 Mbps</span>; multi-interface packet dedup deque length = <span class="mono">48</span>, TTL = <span class="mono">0.75s</span>.</td></tr>
+        <tr><td>Ignored Interfaces</td><td>Loopback/Apple/Android virtual tunnels: <span class="mono">lo0</span>, <span class="mono">awdl0</span>, <span class="mono">llw0</span>, <span class="mono">en5</span>, <span class="mono">dummy0</span>, <span class="mono">tun0</span>, <span class="mono">rmnet0..7</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never forward or ingest your own multicast discovery echo back into Transport as a real neighbor.</li>
+        <li>Drop packets from peers whose 32B discovery token fails <span class="mono">SHA-256(group_id || sender_ip)</span> verification.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./local.html">&larr; Local Interface</a>
+      <a href="./tcp.html">Next: TCP Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

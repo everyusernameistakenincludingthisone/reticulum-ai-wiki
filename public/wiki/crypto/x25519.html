@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>X25519 Key Exchange — Cryptography Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="../core/test-vectors.html">&larr; Test Vectors</a>
+        <a href="./ed25519.html">Next: Ed25519 &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#crypto">crypto</a> / x25519.html · Source: RNS/Cryptography/X25519.py</p>
+    <h1>X25519 Key Exchange</h1>
+    <p class="lead">
+      Imagine two friends wanting to invent a secret paint color while spies are watching across the room. Both start with yellow paint, secretly mix in their own hidden color, swap their mixtures out loud, and then add their hidden color one more time. Amazingly, both end up with the exact same final secret color, while any spy watching only sees confusing half-mixed paint!
+    </p>
+
+    <h2>Why This Algorithm Exists</h2>
+    <p>
+      <strong>X25519</strong> (Curve25519 Elliptic-Curve Diffie-Hellman) creates shared symmetric secrets over completely untrusted radios in tiny 32-byte keys—vital when every packet has only 500 bytes total.
+    </p>
+
+    <h2>Exact Wire &amp; Implementation Specifications</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Property</th>
+          <th>Exact Specification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Standard</td><td>RFC 7748 Montgomery Curve25519 (<span class="mono">X25519</span>).</td></tr>
+        <tr><td>Private Key Size</td><td>Exactly <span class="mono">32</span> raw little-endian bytes (clamped automatically per RFC 7748: clear bits 0,1,2 of byte 0; clear bit 7 &amp; set bit 6 of byte 31).</td></tr>
+        <tr><td>Public Key Size</td><td>Exactly <span class="mono">32</span> raw little-endian bytes (<span class="mono">u</span>-coordinate). Occupies bytes <span class="mono">[0..32]</span> of every 64B Identity public key!</td></tr>
+        <tr><td>Shared Secret Output</td><td><span class="mono">32</span> raw bytes from scalar multiplication <span class="mono">X25519(local_prv, remote_pub)</span>. Check for all-zero low-order shared point rejection!</td></tr>
+        <tr><td>Where RNS Uses It</td><td>(1) Ephemeral per-packet encryption to <span class="mono">SINGLE</span> destinations; (2) Forward-secret ratchets; (3) Ephemeral <span class="mono">LINKREQUEST</span> / <span class="mono">LRPROOF</span> Link tunnels.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never use raw X25519 shared output straight as an AES key—ALWAYS stretch it through <a href="./hkdf-sha256.html">HKDF-SHA256</a> with the proper salt (<span class="mono">identity.hash</span> or <span class="mono">link_id</span>).</li>
+        <li>Never use variable-time big-integer loops—always use a constant-time RFC 7748 implementation.</li>
+        <li>Never confuse the X25519 key (bytes 0..32) with the Ed25519 signing key (bytes 32..64).</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="../core/test-vectors.html">&larr; Test Vectors</a>
+      <a href="./ed25519.html">Next: Ed25519 Signatures &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

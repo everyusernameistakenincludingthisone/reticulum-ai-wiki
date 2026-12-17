@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HKDF &amp; SHA-256 — Cryptography Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./ed25519.html">&larr; Ed25519</a>
+        <a href="./token-aes-hmac.html">Next: Token Lockbox &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#crypto">crypto</a> / hkdf-sha256.html · Source: RNS/Cryptography/HKDF.py &amp; Hashes.py</p>
+    <h1>HKDF &amp; SHA-256</h1>
+    <p class="lead">
+      Think of SHA-256 as a magic kitchen blender that turns a whole book or public key into one unguessable 32-byte fingerprint—change one dot and the entire fingerprint scrambles. And think of HKDF as a clean key factory that takes raw secret paint from X25519 and stamps out two tidy 32-byte keys: one for locking the box and one for the tamper alarm.
+    </p>
+
+    <h2>Why These Algorithms Exist</h2>
+    <p>
+      Raw Diffie-Hellman shared coordinates have non-uniform bit patterns and are only 32 bytes long, whereas Reticulum's Token lockbox demands <strong>64 independent bytes</strong> (32 bytes HMAC key + 32 bytes AES-256 key). HKDF-SHA256 cleanly extracts entropy and expands it to exact lengths, while SHA-256 produces every address, packet hash, and proof-of-work digest.
+    </p>
+
+    <h2>Exact HKDF &amp; Hashing Specifications</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Operation</th>
+          <th>Exact Parameters &amp; Wire Behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">hkdf(length, derive_from, salt, context)</span></td><td>RFC 5869 HKDF using HMAC-SHA256 (<span class="mono">hash_len = 32</span>). Default <span class="mono">salt</span> when omitted or empty is <span class="mono">32 zero bytes</span> (<span class="mono">0x00 * 32</span>). Default <span class="mono">context</span> (info) is empty bytes <span class="mono">b""</span>. Extracts <span class="mono">PRK = HMAC(salt, derive_from)</span>, then expands <span class="mono">T(1), T(2)...</span> with 1-based counter byte <span class="mono">1, 2...</span>!</td></tr>
+        <tr><td>Packet Encryption Salt</td><td><span class="mono">identity.hash</span> (exact <span class="mono">16</span> bytes), <span class="mono">length = 64</span>, <span class="mono">context = b""</span>.</td></tr>
+        <tr><td>Link Session Key Salt</td><td><span class="mono">link.link_id</span> (exact <span class="mono">16</span> bytes), <span class="mono">length = 64</span>, <span class="mono">context = b""</span>.</td></tr>
+        <tr><td>IFAC Key Derivation</td><td><span class="mono">ifac_origin = [SHA256(netname)] || [SHA256(netkey)]</span> &rarr; <span class="mono">ifac_origin_hash = SHA256(ifac_origin)</span> &rarr; <span class="mono">ifac_key = HKDF(64, ikm=ifac_origin_hash, salt=IFAC_SALT)</span> where <span class="mono">IFAC_SALT = adf54d882c9a9b80771eb4995d702d4a3e733391b2a0f53f416d9f907e55cff8</span>. Per-packet mask uses <span class="mono">HKDF(len(raw)+ifac_size, ikm=ifac_tag, salt=ifac_key)</span>.</td></tr>
+        <tr><td>SHA-256 Digest Slices</td><td>Full = <span class="mono">32B</span>; Address/Link/Packet ID = first <span class="mono">16B</span> (<span class="mono">[:16]</span>); Destination Name Hash = first <span class="mono">10B</span> (<span class="mono">[:10]</span>).</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Never swap <span class="mono">salt</span> and <span class="mono">derive_from</span> arguments—in RFC 5869 Extract, <span class="mono">salt</span> is the HMAC key and <span class="mono">derive_from</span> is the message!</li>
+        <li>When <span class="mono">salt</span> is None or zero-length, always substitute 32 zero bytes as specified by RFC 5869.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./ed25519.html">&larr; Ed25519 Signatures</a>
+      <a href="./token-aes-hmac.html">Next: Token Lockbox &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>
