@@ -6,12 +6,12 @@ Use this prompt verbatim when asking any coding AI to bring this repository up t
 
 ## Copy-Paste AI Update Prompt
 
-You are maintaining the **Reticulum Pure Core Wiki** repository. Your task is to audit the entire wiki (`public/wiki/**/*.html`, `src/data/wikiCatalog.ts`, `src/components/AnimatedExplainer.tsx`, `src/App.tsx`, and root `reticulum-pure-core-wiki.adoc`) against the **latest released version** of `markqvist/Reticulum` and update every file to 100% Python wire parity.
+You are maintaining the **Reticulum Pure Core Wiki** repository. Your task is to audit the entire wiki (`public/wiki/**/*.html`, `src/data/wikiCatalog.ts`, `src/components/AnimatedExplainer.tsx`, `src/App.tsx`, and `backup/reticulum-pure-core-wiki.adoc`) against the **latest released version** of `markqvist/Reticulum` and update every file to 100% Python wire parity.
 
 ### 1. Fetch & Pin the Latest Upstream Reference Source
 1. Shallow-clone `https://github.com/markqvist/Reticulum` (or fetch the latest tagged release on GitHub / PyPI `rns`) into `/tmp/Reticulum`.
 2. Read `/tmp/Reticulum/RNS/_version.py` and `git log -n 10 --oneline` to record the exact target version `vX.Y.Z`.
-3. Compare against the wiki's current baseline recorded in `public/wiki/ai-start.html` and `reticulum-pure-core-wiki.adoc`. If `vX.Y.Z` matches, verify no drifted constants exist and report that the wiki is already current.
+3. Compare against the wiki's current baseline recorded in `public/wiki/ai-start.html` and `backup/reticulum-pure-core-wiki.adoc`. If `vX.Y.Z` matches, verify no drifted constants exist and report that the wiki is already current.
 
 ### 2. Exhaustive Diff & Parity Audit Against `/tmp/Reticulum/RNS/`
 Inspect EVERY module below line-by-line (constants, byte offsets, bitmasks, config defaults, clamping bounds, msgpack integer keys, timers, queues, SQLite DDL, KISS/HDLC/SAM/WDLC opcodes, and CLI arguments):
@@ -38,7 +38,7 @@ Inspect EVERY module below line-by-line (constants, byte offsets, bitmasks, conf
 3. **Pure RNS Core Scope Only:** Keep zero unrequested web dashboards or custom app protocols; keep all relative links and `wiki-nav.js` sidebar tree synchronized across all pages.
 4. **Preserve Theme:** Pure `#000000` canvas, restful cyan text/headings (no blinding `#ffffff` white), neon purple hyperlinks (`#d946ef`), and glowing neon green/red/cyan/amber boxes.
 5. **Version Baseline Sync:** Update the audited version tag (`vX.Y.Z`) inside `public/wiki/ai-start.html`, `src/App.tsx`, and `src/data/wikiCatalog.ts`.
-6. **Regenerate Root Backup:** Rebuild the root AsciiDoc backup `/reticulum-pure-core-wiki.adoc` from `public/wiki/**/*.html` (keep `.adoc` and this prompt file strictly at repository root—never copy them into `public/` or `dist/`).
+6. **Regenerate Backup:** Rebuild `backup/reticulum-pure-core-wiki.adoc` from `public/wiki/**/*.html` (keep `backup/` strictly outside `public/` and `dist/` so it stays on GitHub without publishing onto the website).
 
 ### 4. Mandatory Automated Verification Before Finishing
 1. Run `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) — both must exit 0.
