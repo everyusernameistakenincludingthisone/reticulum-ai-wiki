@@ -85,9 +85,9 @@
           <td>Age after which stale remembered peer ratchets may be purged by Transport maintenance.</td>
         </tr>
         <tr>
-          <td><span class="mono">EXTPAYLOADMARKER</span></td>
-          <td><span class="mono">0xC1</span></td>
-          <td>Fixed marker byte separating optional <span class="mono">app_data</span> from trailing Proof-of-Work Stamp extension fields inside Announces.</td>
+          <td><span class="mono">EXTPAYLOADMARKER</span> &amp; Extension Sizing</td>
+          <td>Marker <span class="mono">0xC1</span>, <span class="mono">EXTHEADER=2</span>, <span class="mono">STAMP=14</span>, <span class="mono">LRCOST=2</span> (<span class="mono">18B</span> total)</td>
+          <td>Fixed 18-byte footer appended to Announce <span class="mono">app_data</span> when Destination Stamps are enabled: <span class="mono">[0xC1, flags] || stamp[14B] || cost_frac[1B] || cost_int_anchor[1B]</span>.</td>
         </tr>
       </tbody>
     </table>
@@ -119,7 +119,8 @@
       <li>Verify <span class="mono">expected_hash == packet.destination_hash</span>. Drop immediately if mismatched.</li>
       <li>Construct <span class="mono">signed_data = packet.destination_hash || public_key || name_hash || random_hash || ratchet || raw_app_data</span> (including any trailing stamp extension bytes). Verify Ed25519 <span class="mono">signature</span> against <span class="mono">public_key[32:64]</span>.</li>
       <li><strong>Anti-Hijack Check:</strong> Look up <span class="mono">packet.destination_hash</span> in <span class="mono">known_destinations</span>. If a public key is already recorded and <span class="mono">stored_public_key != announced_public_key</span>, REJECT the announce permanently to prevent key-collision spoofing!</li>
-      <li>Extract optional <span class="mono">app_data</span> and validate any <span class="mono">0xC1</span> stamp extension payload against destination/network rules, then persist the recalled identity and any <span class="mono">ratchet</span> key.</li>
+      <li><strong>Extended Stamp Anchor &amp; Caching:</strong> Parse trailing 18 bytes if present: <span class="mono">ext_flags = ext_payload[1]</span>, <span class="mono">stamp = ext_payload[2:16]</span>, <span class="mono">lr_cost_frac = ext_payload[16]</span>, <span class="mono">ext_anchor = ext_payload[17]</span> (<span class="mono">ext_extended = (ext_anchor &amp; 0x80) != 0</span> must be false; <span class="mono">lr_cost_int = ext_anchor &amp; 0x7F</span>; reject if cost &gt; 100). Cache valid stamps in <span class="mono">announce_valid_cache</span> and rejections (<span class="mono">"no_stamp"</span>, <span class="mono">"invalid_stamp"</span>, <span class="mono">"blackholed"</span>) in <span class="mono">announce_invalid_cache</span> so re-validation allows higher per-interface stamp thresholds without re-hashing.</li>
+      <li><strong>Packet Proving (<span class="mono">Identity.prove</span>):</strong> When proving a received <span class="mono">SINGLE</span> packet, sign its 32-byte <span class="mono">packet_hash</span>. Send <span class="mono">signature (64B)</span> alone if <span class="mono">Reticulum.should_use_implicit_proof()</span> is <span class="mono">True</span>, or <span class="mono">packet_hash (32B) || signature (64B)</span> (96B explicit proof) if <span class="mono">False</span>.</li>
     </ol>
 
     <div class="box-bad">

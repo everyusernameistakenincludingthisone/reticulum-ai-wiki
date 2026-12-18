@@ -71,11 +71,11 @@ export const WIKI_DOCS: WikiDocEntry[] = [
     path: './wiki/core/packet.html',
     sourceModule: 'RNS/Packet.py',
     purpose:
-      'Defines 19B HEADER_1 and 35B HEADER_2 layouts, Byte 0 flag bitmasks, all 21 Context opcodes, hop-invariant packet hashing, and 96B explicit proofs.',
+      'Defines 19B HEADER_1 and 35B HEADER_2 layouts, Byte 0 flag bitmasks, all 21 Context opcodes, hop-invariant packet hashing, and 64B implicit vs 96B explicit proofs.',
     simpleSummary:
       'A tiny 500-byte postcard with a destination badge on front and zero sender home address.',
     aiMustDo:
-      'Mask Byte 0 with 0x0F and drop hops + transport_id before SHA-256 packet hashing; send 96B explicit proofs.',
+      'Mask Byte 0 with 0x0F and drop hops + transport_id before SHA-256 packet hashing; default Identity.prove to 64B implicit proofs (unless use_implicit_proof=No) and Link.prove_packet to 96B explicit proofs.',
   },
   {
     id: 'transport',
@@ -279,11 +279,11 @@ export const WIKI_DOCS: WikiDocEntry[] = [
     path: './wiki/interfaces/local.html',
     sourceModule: 'RNS/Interfaces/LocalInterface.py',
     purpose:
-      'Connects client apps on one computer to the Shared Instance daemon using Unix abstract sockets or loopback 127.0.0.1:37428 with HDLC framing.',
+      'Activated automatically via [reticulum] share_instance = Yes; connects client apps to the Shared Instance daemon via Unix abstract sockets or loopback 127.0.0.1:37428 with HDLC framing.',
     simpleSummary:
-      'An indoor intercom cable sharing one background Reticulum engine across every local app safely.',
+      'An indoor intercom cable turned on by share_instance = Yes so every local app shares one background daemon safely.',
     aiMustDo:
-      'Bind loopback/Unix domain only (never public interfaces), frame with HDLC 0x7E/0x7D, and auto-reconnect.',
+      'Activate via [reticulum] share_instance = Yes (never [interfaces]), bind loopback/Unix domain only, and frame with HDLC 0x7E/0x7D.',
   },
   {
     id: 'auto',

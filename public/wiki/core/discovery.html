@@ -56,11 +56,13 @@
       </tbody>
     </table>
 
-    <h2>Discovery &amp; Blackhole Rules</h2>
+    <h2>Discovery, Auto-Connect &amp; BlackholeUpdater Constants</h2>
     <ul>
-      <li><strong>Minimum Stamp Threshold:</strong> <span class="mono">InterfaceAnnouncer.DEFAULT_STAMP_VALUE = 16</span>; listeners drop discovery placards failing stamp verification or signed by blackholed identities.</li>
-      <li><strong>Encryption When Protected:</strong> Discovery payloads carry a 1B flag byte (<span class="mono">0x01</span> if encrypted under the network identity, <span class="mono">0x00</span> if open) followed by MsgPack payload + 32B discovery stamp.</li>
-      <li><strong>Auto-Connect Guard:</strong> Only auto-connect discovered endpoints up to configured peer limits when <span class="mono">autoconnect_discovered_interfaces</span> is enabled, ignoring duplicates and already-connected endpoints.</li>
+      <li><strong>Minimum Stamp Threshold:</strong> <span class="mono">InterfaceAnnouncer.DEFAULT_STAMP_VALUE = 16</span> (<span class="mono">WORKBLOCK_EXPAND_ROUNDS = 0</span> over <span class="mono">SHA-256(msgpack(info))</span>, 32-byte stamp); listeners drop discovery placards failing stamp verification, exceeding <span class="mono">PATHFINDER_M - 1</span> hops, or signed by unauthorized/blackholed identities.</li>
+      <li><strong>Encryption When Protected:</strong> Payload starts with 1B flags (<span class="mono">FLAG_SIGNED = 0x01</span>, <span class="mono">FLAG_ENCRYPTED = 0x02</span>). When encrypted, bytes after flags are <span class="mono">network_identity.encrypt(packed + stamp)</span>; when open, <span class="mono">packed + stamp</span> directly.</li>
+      <li><strong>Availability Status &amp; Expiry:</strong> Interface status codes: <span class="mono">STATUS_AVAILABLE = 1000</span>, <span class="mono">STATUS_UNKNOWN = 100</span> (<span class="mono">THRESHOLD_UNKNOWN = 24h</span>), <span class="mono">STATUS_STALE = 0</span> (<span class="mono">THRESHOLD_STALE = 3d</span>, removed after <span class="mono">THRESHOLD_REMOVE = 7d</span>). Invalid IPs (<span class="mono">127.0.0.1</span>, <span class="mono">0.0.0.0</span>) are ignored.</li>
+      <li><strong>Auto-Connect Guard (<span class="mono">InterfaceDiscovery</span>):</strong> Monitors every <span class="mono">MONITOR_INTERVAL = 5s</span> (detaches after <span class="mono">DETACH_THRESHOLD = 12</span>). Auto-connects only <span class="mono">AUTOCONNECT_TYPES = ["BackboneInterface"]</span> peers reporting <span class="mono">AUTOCONNECT_IMPLS = ["RNS"]</span> and version &gt;= <span class="mono">AUTOCONNECT_MIN_V = "1.6.1"</span> (unless <span class="mono">autoconnect_unverified_implementations = True</span>), defaulting to <span class="mono">AC_TRANSPORT_MODE = MODE_GATEWAY</span> and <span class="mono">AC_GRAVITY = 0</span>.</li>
+      <li><strong><span class="mono">BlackholeUpdater</span>:</strong> Subscribes to <span class="mono">"rnstransport.info.blackhole"</span>, waits <span class="mono">INITIAL_WAIT = 20s</span>, polls every <span class="mono">UPDATE_INTERVAL = 1h</span> (check loop <span class="mono">JOB_INTERVAL = 60s</span>, timeout <span class="mono">SOURCE_TIMEOUT = 25s</span>) calling <span class="mono">/list</span> RPC over a Link and atomically persisting <span class="mono">storage/blackhole/&lt;source_hex&gt;</span>.</li>
     </ul>
 
     <div class="box-bad">

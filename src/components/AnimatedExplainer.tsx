@@ -193,11 +193,11 @@ export function AnimatedExplainer() {
       ctx.textAlign = 'center';
       ctx.fillText(`N${idx + 1}`, n.x, n.y + 4);
 
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = '#67E8F9';
       ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
       ctx.fillText(n.label, n.x, n.y + 44);
 
-      ctx.fillStyle = '#67E8F9';
+      ctx.fillStyle = '#38BDF8';
       ctx.font = '400 11px "IBM Plex Mono", monospace';
       ctx.fillText(n.sub, n.x, n.y + 60);
     });
@@ -234,44 +234,44 @@ export function AnimatedExplainer() {
         const pt = pathPoint(progress / 0.72);
         const hdr =
           progress / 0.72 < 0.33 || progress / 0.72 > 0.66 ? 'HDR_1 500B' : 'HDR_2 +RELAY';
-        drawPacketBadge(pt.x, pt.y, hdr, '#00F0FF');
+        drawPacketBadge(pt.x, pt.y, hdr, '#22D3EE');
       } else {
         const backT = 1 - (progress - 0.72) / 0.28;
         const pt = pathPoint(backT);
-        drawPacketBadge(pt.x, pt.y, 'PROOF 96B', '#00FF9D');
+        drawPacketBadge(pt.x, pt.y, 'PROOF 64/96B', '#4ADE80');
       }
     } else if (stageIndex === 1) {
       const pt = pathPoint(1 - progress);
-      drawPacketBadge(pt.x, pt.y, 'ANNOUNCE+POW', '#00F0FF');
+      drawPacketBadge(pt.x, pt.y, 'ANNOUNCE+POW', '#22D3EE');
     } else if (stageIndex === 2) {
       if (progress < 0.35) {
         const pt = pathPoint(progress / 0.35);
-        drawPacketBadge(pt.x, pt.y, '1. LINKREQ', '#00F0FF');
+        drawPacketBadge(pt.x, pt.y, '1. LINKREQ', '#22D3EE');
       } else if (progress < 0.7) {
         const pt = pathPoint(1 - (progress - 0.35) / 0.35);
-        drawPacketBadge(pt.x, pt.y, '2. LRPROOF', '#00FF9D');
+        drawPacketBadge(pt.x, pt.y, '2. LRPROOF', '#4ADE80');
       } else {
         const pt = pathPoint((progress - 0.7) / 0.3);
-        drawPacketBadge(pt.x, pt.y, '3. LRRTT', '#67E8F9');
+        drawPacketBadge(pt.x, pt.y, '3. LRRTT', '#D580FF');
       }
     } else {
       [0, 0.25, 0.5, 0.75].forEach((offset, idx) => {
         const t = (progress + offset) % 1;
         const pt = pathPoint(t);
-        drawPacketBadge(pt.x, pt.y, `PART #${idx + 1}`, idx % 2 === 0 ? '#00F0FF' : '#00FF9D');
+        drawPacketBadge(pt.x, pt.y, `PART #${idx + 1}`, idx % 2 === 0 ? '#22D3EE' : '#4ADE80');
       });
     }
 
-    ctx.fillStyle = '#060B12';
+    ctx.fillStyle = '#03090F';
     ctx.fillRect(16, height - 46, width - 32, 32);
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
     ctx.strokeRect(16, height - 46, width - 32, 32);
-    ctx.fillStyle = '#E6F7FF';
+    ctx.fillStyle = '#9CE7F5';
     ctx.font = '500 12px "IBM Plex Mono", monospace';
     ctx.textAlign = 'left';
     ctx.fillText(`Chapter ${stageIndex + 1} / ${STAGES.length} · ${stage.title}`, 28, height - 26);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#00F0FF';
+    ctx.fillStyle = '#4ADE80';
     ctx.fillText(`${Math.round(progress * 100)}%`, width - 28, height - 26);
   }, [stageIndex, progress, stage.title]);
 
@@ -283,19 +283,19 @@ export function AnimatedExplainer() {
   return (
     <section
       id="animated-guide"
-      className="bg-[#060B12] border border-[#123344] rounded-xl p-5 lg:p-6 space-y-5"
+      className="bg-[#03090F] border border-[#103242] rounded-xl p-5 lg:p-6 space-y-5"
       aria-labelledby="animated-guide-heading"
     >
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">
+          <p className="text-xs font-mono uppercase tracking-wider text-[#22D3EE] mb-1">
             Interactive Packet Animation
           </p>
-          <h2 id="animated-guide-heading" className="text-xl lg:text-2xl font-bold text-white">
+          <h2 id="animated-guide-heading" className="text-xl lg:text-2xl font-bold text-[#67E8F9]">
             Watch How Reticulum Moves Packets Step by Step
           </h2>
         </div>
-        <div className="flex items-center gap-1 p-1 bg-black border border-[#123344] rounded-lg self-start">
+        <div className="flex items-center gap-1 p-1 bg-black border border-[#103242] rounded-lg self-start">
           {([0.75, 1, 1.5] as const).map((s) => (
             <button
               key={s}
@@ -303,8 +303,8 @@ export function AnimatedExplainer() {
               onClick={() => setSpeed(s)}
               className={`px-3 py-1.5 text-xs font-mono font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 speed === s
-                  ? 'bg-[#00F0FF] text-black font-bold'
-                  : 'text-[#8FB8CC] hover:text-[#00F0FF]'
+                  ? 'bg-[#22D3EE] text-black font-bold'
+                  : 'text-[#5EA2BA] hover:text-[#22D3EE]'
               }`}
             >
               {s}x
@@ -315,7 +315,7 @@ export function AnimatedExplainer() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <div className="xl:col-span-8 flex flex-col gap-3">
-          <div className="rounded-xl overflow-hidden border border-[#123344] bg-black">
+          <div className="rounded-xl overflow-hidden border border-[#103242] bg-black">
             <canvas
               ref={canvasRef}
               className="w-full h-auto block"
@@ -323,12 +323,12 @@ export function AnimatedExplainer() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-black border border-[#123344] rounded-lg px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-black border border-[#103242] rounded-lg px-4 py-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-black bg-[#4ADE80] hover:bg-[#86EFAC] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
               >
                 {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 <span>{playing ? 'Pause' : 'Play'}</span>
@@ -336,20 +336,20 @@ export function AnimatedExplainer() {
               <button
                 type="button"
                 onClick={() => selectStage((stageIndex - 1 + STAGES.length) % STAGES.length)}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#E6F7FF] bg-[#060B12] border border-[#123344] hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#9CE7F5] bg-[#03090F] border border-[#103242] hover:border-[#22D3EE] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
                 aria-label="Previous chapter"
               >
-                <SkipBack className="w-3.5 h-3.5 text-[#00F0FF]" />
+                <SkipBack className="w-3.5 h-3.5 text-[#22D3EE]" />
                 <span>Prev</span>
               </button>
               <button
                 type="button"
                 onClick={() => selectStage((stageIndex + 1) % STAGES.length)}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#E6F7FF] bg-[#060B12] border border-[#123344] hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#9CE7F5] bg-[#03090F] border border-[#103242] hover:border-[#22D3EE] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
                 aria-label="Next chapter"
               >
                 <span>Next</span>
-                <SkipForward className="w-3.5 h-3.5 text-[#00F0FF]" />
+                <SkipForward className="w-3.5 h-3.5 text-[#22D3EE]" />
               </button>
               <button
                 type="button"
@@ -357,16 +357,16 @@ export function AnimatedExplainer() {
                   setProgress(0);
                   setPlaying(true);
                 }}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#E6F7FF] bg-[#060B12] border border-[#123344] hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#9CE7F5] bg-[#03090F] border border-[#103242] hover:border-[#22D3EE] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
                 aria-label="Restart chapter"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-[#00F0FF]" />
+                <RotateCcw className="w-3.5 h-3.5 text-[#22D3EE]" />
                 <span>Reset</span>
               </button>
             </div>
 
-            <label className="flex items-center gap-3 text-xs text-[#8FB8CC] flex-1 min-w-[160px] max-w-[240px]">
-              <span className="whitespace-nowrap shrink-0 font-mono text-[#00F0FF]">
+            <label className="flex items-center gap-3 text-xs text-[#5EA2BA] flex-1 min-w-[160px] max-w-[240px]">
+              <span className="whitespace-nowrap shrink-0 font-mono text-[#4ADE80]">
                 {Math.round(progress * 100)}%
               </span>
               <input
@@ -378,13 +378,13 @@ export function AnimatedExplainer() {
                   setPlaying(false);
                   setProgress(Number(e.target.value) / 100);
                 }}
-                className="w-full accent-[#00F0FF] cursor-pointer"
+                className="w-full accent-[#22D3EE] cursor-pointer"
               />
             </label>
           </div>
         </div>
 
-        <div className="xl:col-span-4 flex flex-col justify-between gap-4 bg-black border border-[#123344] rounded-xl p-4">
+        <div className="xl:col-span-4 flex flex-col justify-between gap-4 bg-black border border-[#103242] rounded-xl p-4">
           <div className="space-y-2">
             {STAGES.map((item, idx) => (
               <button
@@ -393,22 +393,22 @@ export function AnimatedExplainer() {
                 onClick={() => selectStage(idx)}
                 className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors ${
                   idx === stageIndex
-                    ? 'bg-[#060B12] border-[#00F0FF] text-white'
-                    : 'bg-transparent border-[#123344]/60 text-[#8FB8CC] hover:border-[#00F0FF]/60 hover:text-white'
+                    ? 'bg-[#03090F] border-[#22D3EE] text-[#67E8F9]'
+                    : 'bg-transparent border-[#103242]/60 text-[#5EA2BA] hover:border-[#22D3EE]/60 hover:text-[#9CE7F5]'
                 }`}
               >
                 <div className="text-sm font-semibold">{item.title}</div>
-                <div className="text-xs text-[#8FB8CC] mt-0.5">{item.subtitle}</div>
+                <div className="text-xs text-[#5EA2BA] mt-0.5">{item.subtitle}</div>
               </button>
             ))}
           </div>
 
-          <div className="bg-[#060B12] border border-[#123344] rounded-lg p-4">
-            <div className="text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1.5">
+          <div className="bg-[#061210] border border-[#4ADE80]/45 shadow-[0_0_20px_rgba(74,222,128,0.07)] rounded-lg p-4">
+            <div className="text-xs font-mono uppercase tracking-wider text-[#4ADE80] mb-1.5">
               How It Works
             </div>
-            <p className="text-sm text-[#E6F7FF] leading-relaxed mb-3">{stage.narration}</p>
-            <div className="pt-2.5 border-t border-[#123344] text-xs font-mono text-[#67E8F9]">
+            <p className="text-sm text-[#9CE7F5] leading-relaxed mb-3">{stage.narration}</p>
+            <div className="pt-2.5 border-t border-[#4ADE80]/25 text-xs font-mono text-[#67E8F9]">
               {stage.specRule}
             </div>
           </div>

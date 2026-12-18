@@ -119,15 +119,27 @@
       <tbody>
         <tr>
           <td><span class="mono">&lt;configdir&gt;/config</span></td>
-          <td>INI-style ConfigObj text file holding <span class="mono">[reticulum]</span>, <span class="mono">[logging]</span>, and <span class="mono">[interfaces]</span> sections.</td>
+          <td>INI-style ConfigObj text file holding <span class="mono">[reticulum]</span>, <span class="mono">[filter]</span>, <span class="mono">[stamps]</span>, <span class="mono">[logging]</span>, and <span class="mono">[interfaces]</span> sections.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">&lt;configdir&gt;/blocked_ips</span></td>
+          <td>Optional newline-separated list of IP addresses pre-loaded as permanent Backbone fast-flapping blocks (<span class="mono">#</span> comments allowed).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">&lt;configdir&gt;/known_destination_types</span> &amp; <span class="mono">flagged_destination_types</span></td>
+          <td>Optional newline-separated dotted destination names (<span class="mono">app.aspect</span>) pre-hashed via <span class="mono">Destination.name_hash()</span> for filter monitoring/blocking.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">&lt;configdir&gt;/interfaces/</span></td>
+          <td>Directory scanned for custom user-supplied interface plugins (<span class="mono">&lt;InterfaceType&gt;.py</span> exporting <span class="mono">interface_class</span>).</td>
         </tr>
         <tr>
           <td><span class="mono">&lt;configdir&gt;/storage/</span></td>
-          <td>Persistent transport identity (<span class="mono">transport_identity</span>), known destinations SQLite/file store, ratchets, packet hashlist, and I2P keys (<span class="mono">storage/i2p/</span>).</td>
+          <td>Persistent <span class="mono">transport_identity</span>, <span class="mono">known_destinations.db</span> SQLite store, <span class="mono">ratchets/</span>, <span class="mono">packet_hashlist.raw</span>, <span class="mono">stamps/*.dstamp</span>, <span class="mono">blackhole/</span>, and <span class="mono">i2p/</span> keys.</td>
         </tr>
         <tr>
           <td><span class="mono">&lt;configdir&gt;/storage/cache/</span></td>
-          <td>Cached announce payloads and resource temporary buffers.</td>
+          <td>Cached raw announce packets (<span class="mono">cache/announces/</span>) and resource temporary buffers.</td>
         </tr>
         <tr>
           <td><span class="mono">&lt;configdir&gt;/storage/resources/</span></td>
@@ -140,8 +152,8 @@
     <ol>
       <li>Read <span class="mono">share_instance</span> (default <span class="mono">Yes</span>), <span class="mono">shared_instance_type</span> (<span class="mono">unix</span> default on Linux/Android if supported, else <span class="mono">tcp</span>), <span class="mono">shared_instance_port</span> (<span class="mono">37428</span>), and <span class="mono">instance_control_port</span> (<span class="mono">37429</span>).</li>
       <li>First try binding a <span class="mono">LocalServerInterface</span> on port <span class="mono">37428</span> (or Unix abstract socket <span class="mono">\0rns/&lt;instance_name&gt;</span>). If binding succeeds, this process becomes the <strong>Shared Instance Master</strong>: it loads all configured hardware/network interfaces, starts the Transport worker loops, and opens the RPC listener on port <span class="mono">37429</span>.</li>
-      <li>If port <span class="mono">37428</span> is already bound by another process, instead connect as a <strong>Shared Instance Client</strong> via <span class="mono">LocalClientInterface</span> and do NOT open hardware/network interfaces.</li>
-      <li>If <span class="mono">require_shared_instance</span> was requested by a tool and binding succeeded (meaning no daemon was running), refuse to become master and error cleanly.</li>
+      <li>If port <span class="mono">37428</span> is already bound by another process, instead connect as a <strong>Shared Instance Client</strong> via <span class="mono">LocalClientInterface</span> and do NOT open hardware/network interfaces. Connected clients automatically force <span class="mono">transport_enabled = False</span>, <span class="mono">remote_management_enabled = False</span>, and <span class="mono">allow_probes = False</span> locally.</li>
+      <li>If <span class="mono">require_shared_instance</span> was requested by a tool and binding succeeded (meaning no daemon was running), detach and raise an error rather than starting as master.</li>
       <li>If <span class="mono">share_instance = No</span>, boot as a <strong>Standalone Instance</strong> owning its own hardware/network interfaces without opening a local IPC server.</li>
     </ol>
 
@@ -150,28 +162,61 @@
       Diagnostic utilities (<span class="mono">rnstatus</span>, <span class="mono">rnpath</span>, <span class="mono">rncp</span>) talk to the Master Daemon on the control port using length-prefixed MessagePack frames authenticated by an HMAC-challenged authkey: <span class="mono">rpc_key = full_hash(transport_identity.prv_bytes)</span> unless overridden by <span class="mono">rpc_key</span> in config. Every RPC request is a MessagePack map containing one command key:
     </p>
     <ul>
-      <li><strong>Read queries (<span class="mono">"get"</span>):</strong> <span class="mono">path_table</span> (optional <span class="mono">max_hops</span>), <span class="mono">interface_stats</span>, <span class="mono">rate_table</span>, <span class="mono">known_destinations</span>, <span class="mono">next_hop_if_name</span>, <span class="mono">next_hop</span>, <span class="mono">first_hop_timeout</span>, <span class="mono">lowest_interface_bitrate</span>, <span class="mono">medium_path_timeout</span>, <span class="mono">link_count</span>, <span class="mono">link_distribution</span>, <span class="mono">active_link_count</span>, <span class="mono">packet_rssi</span>, <span class="mono">packet_snr</span>, <span class="mono">packet_q</span>, <span class="mono">blackholed_identities</span>, <span class="mono">is_blackholed</span>.</li>
-      <li><strong>Interface management (<span class="mono">"manage"</span>):</strong> <span class="mono">attach_interface</span>, <span class="mono">detach_interface</span>, <span class="mono">reload_interface</span>.</li>
+      <li><strong>Read queries (<span class="mono">"get"</span>):</strong> <span class="mono">path_table</span> (optional <span class="mono">max_hops</span>), <span class="mono">interface_stats</span>, <span class="mono">rate_table</span>, <span class="mono">known_destinations</span>, <span class="mono">next_hop_if_name</span>, <span class="mono">next_hop</span>, <span class="mono">first_hop_timeout</span>, <span class="mono">lowest_interface_bitrate</span>, <span class="mono">medium_path_timeout</span>, <span class="mono">link_count</span>, <span class="mono">link_distribution</span>, <span class="mono">active_link_count</span>, <span class="mono">packet_rssi</span>, <span class="mono">packet_snr</span>, <span class="mono">packet_q</span>, <span class="mono">profiling_results</span>, <span class="mono">blackholed_identities</span>, <span class="mono">is_blackholed</span>.</li>
+      <li><strong>Interface management (<span class="mono">"manage"</span>):</strong> <span class="mono">attach_interface</span>, <span class="mono">detach_interface</span>, <span class="mono">reload_interface</span> (controlled by <span class="mono">enable_interface_management</span>).</li>
       <li><strong>Routing drops (<span class="mono">"drop"</span>):</strong> <span class="mono">path</span> (by <span class="mono">destination_hash</span>), <span class="mono">all_via</span>, <span class="mono">announce_queues</span>.</li>
-      <li><strong>Blackhole updates:</strong> <span class="mono">blackhole_identity</span>, <span class="mono">unblackhole_identity</span>.</li>
+      <li><strong>Blackhole &amp; Destination State:</strong> <span class="mono">blackhole_identity</span> (<span class="mono">until</span>, <span class="mono">reason</span>), <span class="mono">unblackhole_identity</span>; <span class="mono">wants_destination_type</span> / <span class="mono">unwants_destination_type</span> / <span class="mono">unwants_all_destination_types</span> (signed by <span class="mono">requester</span>); <span class="mono">destination_data</span> (<span class="mono">used</span>, <span class="mono">retain</span>, <span class="mono">unretain</span>); <span class="mono">identity_data</span> (<span class="mono">retain</span>).</li>
     </ul>
 
-    <h2>Key <span class="mono">[reticulum]</span> Config Options</h2>
+    <h2>Complete <span class="mono">[reticulum]</span>, <span class="mono">[stamps]</span>, <span class="mono">[filter]</span> &amp; <span class="mono">[logging]</span> Config Reference</h2>
     <table>
       <thead>
         <tr>
-          <th>Config Key</th>
+          <th>Section &amp; Key</th>
           <th>Default</th>
-          <th>Meaning</th>
+          <th>Exact Behavior &amp; Bounds</th>
         </tr>
       </thead>
       <tbody>
-        <tr><td><span class="mono">enable_transport</span></td><td><span class="mono">False</span></td><td>Enables packet relay forwarding, Path Table serving, and Transport ID generation.</td></tr>
-        <tr><td><span class="mono">share_instance</span></td><td><span class="mono">True</span></td><td>Controls Master Shared Instance server vs Standalone boot.</td></tr>
-        <tr><td><span class="mono">instance_name</span></td><td><span class="mono">default</span></td><td>Selects Unix socket name when sharing multiple isolated stacks on one host.</td></tr>
-        <tr><td><span class="mono">network_identity</span></td><td>None (uses Transport)</td><td>Optional separate Identity path for signing IFAC / Discovery / Path announcements.</td></tr>
-        <tr><td><span class="mono">panic_on_interface_error</span></td><td><span class="mono">False</span></td><td>Exits immediately on boot if any configured interface fails hardware initialization.</td></tr>
-        <tr><td><span class="mono">respond_to_probes</span></td><td><span class="mono">False</span></td><td>Answers ping probes from <span class="mono">rnprobe</span> on a well-known probe destination.</td></tr>
+        <tr><td><span class="mono">[reticulum] enable_transport</span></td><td><span class="mono">False</span></td><td>Enables packet relay forwarding, Path Table serving, and Transport Identity persistence.</td></tr>
+        <tr><td><span class="mono">[reticulum] static_transport_identity</span></td><td><span class="mono">False</span></td><td>Reuses persisted <span class="mono">storage/transport_identity</span> even when <span class="mono">enable_transport = False</span> (required for <span class="mono">discoverable</span> non-transport nodes).</td></tr>
+        <tr><td><span class="mono">[reticulum] local_hops_delta</span></td><td><span class="mono">False</span></td><td>Adjusts local client hop accounting for shared-instance client origin traffic.</td></tr>
+        <tr><td><span class="mono">[reticulum] share_instance</span></td><td><span class="mono">Yes</span></td><td>Controls Master Shared Instance server vs Standalone boot (<span class="mono">Yes</span> = share via <span class="mono">LocalInterface</span>).</td></tr>
+        <tr><td><span class="mono">[reticulum] instance_name</span></td><td><span class="mono">default</span></td><td>Selects Unix abstract socket namespace <span class="mono">\0rns/&lt;name&gt;</span> when running multiple isolated stacks on one host.</td></tr>
+        <tr><td><span class="mono">[reticulum] shared_instance_type</span></td><td><span class="mono">unix</span> / <span class="mono">tcp</span></td><td>Forces <span class="mono">tcp</span> loopback IPC or Unix abstract domain sockets (if platform supports <span class="mono">AF_UNIX</span>).</td></tr>
+        <tr><td><span class="mono">[reticulum] shared_instance_port</span></td><td><span class="mono">37428</span></td><td>Loopback TCP port for Shared Instance packet transport.</td></tr>
+        <tr><td><span class="mono">[reticulum] instance_control_port</span></td><td><span class="mono">37429</span></td><td>Loopback TCP port for Shared Instance RPC control queries.</td></tr>
+        <tr><td><span class="mono">[reticulum] rpc_key</span></td><td>Auto SHA-256</td><td>Optional hex string overriding default shared-instance RPC HMAC key.</td></tr>
+        <tr><td><span class="mono">[reticulum] force_shared_instance_bitrate</span></td><td>None</td><td>Optional debug integer bitrate limit (bps) applied to <span class="mono">LocalInterface</span>.</td></tr>
+        <tr><td><span class="mono">[reticulum] network_identity</span></td><td>None</td><td>Optional Identity file path (auto-generated if missing) for network-level authentication/encryption.</td></tr>
+        <tr><td><span class="mono">[reticulum] link_mtu_discovery</span></td><td><span class="mono">True</span></td><td>Controls Link hardware MTU signalling in handshakes.</td></tr>
+        <tr><td><span class="mono">[reticulum] enable_remote_management</span></td><td><span class="mono">False</span></td><td>Exposes <span class="mono">rnstransport.remote.management</span> Link destination for remote <span class="mono">/status</span> and <span class="mono">/path</span> RPC.</td></tr>
+        <tr><td><span class="mono">[reticulum] remote_management_allowed</span></td><td>Empty list</td><td>Comma-separated 32-hex identity hashes authorized to query remote management.</td></tr>
+        <tr><td><span class="mono">[reticulum] enable_interface_management</span></td><td><span class="mono">True</span></td><td>Permits runtime RPC <span class="mono">attach_interface</span>, <span class="mono">detach_interface</span>, and <span class="mono">reload_interface</span>.</td></tr>
+        <tr><td><span class="mono">[reticulum] respond_to_probes</span></td><td><span class="mono">False</span></td><td>Enables <span class="mono">rnstransport.probe</span> responder for <span class="mono">rnprobe</span> connectivity tests.</td></tr>
+        <tr><td><span class="mono">[reticulum] use_implicit_proof</span></td><td><span class="mono">True</span></td><td>When <span class="mono">True</span>, non-Link proofs emit compact 64B signatures; when <span class="mono">False</span>, emit 96B explicit proofs (<span class="mono">packet_hash || sig</span>).</td></tr>
+        <tr><td><span class="mono">[reticulum] panic_on_interface_error</span></td><td><span class="mono">No</span></td><td>Calls <span class="mono">RNS.panic()</span> immediately if an interface encounters an unrecoverable error.</td></tr>
+        <tr><td><span class="mono">[reticulum] default_gravity</span></td><td><span class="mono">0</span></td><td>Integer fallback path preference gravity applied to interfaces without explicit <span class="mono">gravity</span>.</td></tr>
+        <tr><td><span class="mono">[reticulum] discover_interfaces</span></td><td><span class="mono">No</span></td><td>Enables listening for and indexing network-discovered gateway interfaces from Transport announces.</td></tr>
+        <tr><td><span class="mono">[reticulum] required_discovery_value</span></td><td><span class="mono">16.0</span></td><td>Minimum proof-of-work stamp value accepted on discovered interface announces.</td></tr>
+        <tr><td><span class="mono">[reticulum] interface_discovery_sources</span></td><td>Empty list</td><td>Comma-separated network identity hashes allowed as trusted discovery announcement signers.</td></tr>
+        <tr><td><span class="mono">[reticulum] autoconnect_discovered_interfaces</span></td><td><span class="mono">0</span> (off)</td><td>Target count of discovered interfaces to auto-connect; warns above <span class="mono">6</span> and caps at <span class="mono">12</span> unless disabled.</td></tr>
+        <tr><td><span class="mono">[reticulum] autoconnect_discovered_interfaces_disable_caps</span></td><td><span class="mono">False</span></td><td>Disables the hard 12-interface auto-connect ceiling.</td></tr>
+        <tr><td><span class="mono">[reticulum] autoconnect_unverified_implementations</span></td><td><span class="mono">False</span></td><td>Permits auto-connecting to discovered peers outside <span class="mono">AUTOCONNECT_IMPLS = ["RNS"]</span> or min version <span class="mono">1.6.1</span>.</td></tr>
+        <tr><td><span class="mono">[reticulum] autoconnect_interface_mode</span></td><td><span class="mono">gateway</span></td><td>Interface mode assigned to auto-connected interfaces (<span class="mono">full</span>, <span class="mono">ap</span>, <span class="mono">ptp</span>, <span class="mono">roaming</span>, <span class="mono">boundary</span>, <span class="mono">gateway</span>, <span class="mono">internal</span>).</td></tr>
+        <tr><td><span class="mono">[reticulum] autoconnect_interface_gravity</span></td><td><span class="mono">0</span></td><td>Optional integer gravity assigned to auto-connected interfaces.</td></tr>
+        <tr><td><span class="mono">[reticulum] autoconnect_announces_to_internal</span></td><td>None</td><td>Boolean controlling announce forwarding from auto-connected interfaces into internal links.</td></tr>
+        <tr><td><span class="mono">[reticulum] publish_blackhole</span></td><td><span class="mono">False</span></td><td>Exposes <span class="mono">rnstransport.info.blackhole</span> <span class="mono">/list</span> RPC endpoint for peer subscription.</td></tr>
+        <tr><td><span class="mono">[reticulum] blackhole_sources</span></td><td>Empty list</td><td>Comma-separated remote transport Identity hashes (32 hex chars) polled for blackhole lists.</td></tr>
+        <tr><td><span class="mono">[reticulum] blackhole_update_interval</span></td><td><span class="mono">60</span> min</td><td>Poll interval in minutes for fetching <span class="mono">blackhole_sources</span> (clamped to minimum <span class="mono">2</span> minutes).</td></tr>
+        <tr><td><span class="mono">[reticulum] egress_control</span> &amp; <span class="mono">ec_pr_freq</span></td><td><span class="mono">False</span> / <span class="mono">5</span> Hz</td><td>Global defaults for interface outbound egress path-request throttling.</td></tr>
+        <tr><td><span class="mono">[reticulum] default_ar_target / grace / penalty</span></td><td><span class="mono">3600</span> / <span class="mono">5</span> / <span class="mono">0</span></td><td>Global default announce-rate limits inherited by interfaces when <span class="mono">enable_transport = Yes</span>.</td></tr>
+        <tr><td><span class="mono">[reticulum] ic_*</span> (Ingress Control)</td><td>Interface defaults</td><td>Overrides global defaults: <span class="mono">ic_max_held_announces (64)</span>, <span class="mono">ic_burst_hold (15s)</span>, <span class="mono">ic_burst_freq_new (3)</span>, <span class="mono">ic_burst_freq (10)</span>, <span class="mono">ic_pr_burst_freq_new (3)</span>, <span class="mono">ic_pr_burst_freq (8)</span>, <span class="mono">ic_new_time (7200s)</span>, <span class="mono">ic_burst_penalty (15s)</span>, <span class="mono">ic_held_release_interval (5s)</span>.</td></tr>
+        <tr><td><span class="mono">[reticulum] qlen_in_*</span></td><td><span class="mono">1024/128/128/8</span></td><td>Overrides inbound priority queue capacities: <span class="mono">qlen_in_data</span>, <span class="mono">qlen_in_announce</span>, <span class="mono">qlen_in_pr</span>, <span class="mono">qlen_in_il</span>.</td></tr>
+        <tr><td><span class="mono">[stamps]</span> behavior toggles</td><td>All <span class="mono">True</span></td><td><span class="mono">enforce_stamps</span> (enforces destination + LR stamps), <span class="mono">stamp_destinations</span>, <span class="mono">stamp_prs</span>, <span class="mono">always_stamp_lrs</span>.</td></tr>
+        <tr><td><span class="mono">[stamps]</span> costs &amp; workers</td><td><span class="mono">23.5/25.0/15.8/12.5/15s</span></td><td><span class="mono">destination_cost=23.5</span>, <span class="mono">destination_value=25.0</span>, <span class="mono">pr_cost=15.8</span>, <span class="mono">pr_value=15.8</span>, <span class="mono">lr_cost=12.5</span> (caps 100 / 40), <span class="mono">lr_stamp_timeout=15</span>, <span class="mono">pr_stamp_timeout=15</span> (min 0.020s), <span class="mono">max_workers</span> (min 1), <span class="mono">worker_niceness=16</span> (0..20).</td></tr>
+        <tr><td><span class="mono">[filter]</span> rules</td><td>Unrestricted</td><td><span class="mono">required_only</span> (bool), <span class="mono">ignored_types</span> (list), <span class="mono">allowed_types</span> (list), <span class="mono">hop_limiter</span> (int clamped <span class="mono">0..128</span>).</td></tr>
+        <tr><td><span class="mono">[logging]</span> options</td><td><span class="mono">4</span> / <span class="mono">False</span></td><td><span class="mono">loglevel</span> <span class="mono">0..8</span> (0 Critical .. 8 Extreme), <span class="mono">logtimestamps</span> (bool).</td></tr>
       </tbody>
     </table>
 

@@ -24,12 +24,31 @@
       When five programs on your own computer all want to send packets through one background Reticulum daemon, they talk through an indoor intercom wire right inside your machine. Nobody across the internet touches it—it is strictly for apps on the same computer.
     </p>
 
-    <h2>Why This Interface Exists</h2>
+    <h2>Why This Interface Exists &amp; <span class="mono">share_instance = Yes</span></h2>
     <p>
-      <strong>Local Interface</strong> connects client apps (<span class="mono">LocalClientInterface</span>) to the Shared Instance Master (<span class="mono">LocalServerInterface</span>) so tools like <span class="mono">rnsd</span>, <span class="mono">rnstatus</span>, <span class="mono">rncp</span>, and user apps all share one Transport identity, one Path Table, and one set of hardware radios.
+      <strong>Local Interface</strong> is NOT declared inside <span class="mono">[interfaces]</span>—it is automatically activated by <span class="mono">share_instance = Yes</span> (the default!) inside the <span class="mono">[reticulum]</span> config section. When the first Reticulum process starts with <span class="mono">share_instance = Yes</span>, it opens a <span class="mono">LocalServerInterface</span> acting as the Shared Instance Master owning all radios and network adapters. Any second app or CLI tool starting on the same machine sees that endpoint already busy, skips opening hardware interfaces, and connects as a <span class="mono">LocalClientInterface</span> instead. If <span class="mono">share_instance = No</span>, Reticulum runs standalone and never starts Local Interface IPC.
     </p>
 
-    <h2>Exact Wire Parameters</h2>
+    <h2>Config Keys (<span class="mono">[reticulum]</span> Section)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Config Key</th>
+          <th>Default</th>
+          <th>Exact Behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">share_instance</span></td><td><span class="mono">Yes</span></td><td>Enables automatic Shared Instance Master / Client IPC. Set <span class="mono">No</span> for standalone single-process mode.</td></tr>
+        <tr><td><span class="mono">instance_name</span></td><td><span class="mono">default</span></td><td>Sets the Unix domain socket namespace <span class="mono">\0rns/&lt;instance_name&gt;</span> so multiple independent Reticulum stacks can coexist on one computer.</td></tr>
+        <tr><td><span class="mono">shared_instance_type</span></td><td><span class="mono">unix</span> (when supported, else <span class="mono">tcp</span>)</td><td>Set <span class="mono">tcp</span> explicitly to force <span class="mono">127.0.0.1</span> loopback TCP even on Linux/Android hosts.</td></tr>
+        <tr><td><span class="mono">shared_instance_port</span></td><td><span class="mono">37428</span></td><td>TCP loopback port for <span class="mono">LocalServerInterface</span> / <span class="mono">LocalClientInterface</span> packet exchange when using TCP mode.</td></tr>
+        <tr><td><span class="mono">instance_control_port</span></td><td><span class="mono">37429</span></td><td>TCP loopback port (or <span class="mono">\0rns/&lt;instance_name&gt;_ctrl</span>) for Shared Instance RPC control queries (<span class="mono">rnstatus</span>, <span class="mono">rnpath</span>).</td></tr>
+        <tr><td><span class="mono">force_shared_instance_bitrate</span></td><td>None</td><td>Optional debug cap overriding the default 1 Gbps bitrate on Local Interface for bandwidth testing.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Exact Wire Parameters (<span class="mono">LocalServerInterface</span> &amp; <span class="mono">LocalClientInterface</span>)</h2>
     <table>
       <thead>
         <tr>
@@ -38,17 +57,20 @@
         </tr>
       </thead>
       <tbody>
-        <tr><td>Socket Endpoints</td><td>Linux/Android: abstract Unix domain socket <span class="mono">\0rns/&lt;instance_name&gt;</span> (default <span class="mono">\0rns/default</span>). Fallback/Windows/macOS: TCP loopback <span class="mono">127.0.0.1:37428</span> with <span class="mono">TCP_NODELAY = 1</span>.</td></tr>
-        <tr><td>Framing</td><td>Simplified HDLC framing: <span class="mono">0x7E</span> (<span class="mono">FLAG</span>), <span class="mono">0x7D</span> (<span class="mono">ESC</span>), XOR mask <span class="mono">0x20</span> (<span class="mono">0x7D &rarr; 0x7D 0x5D</span>; <span class="mono">0x7E &rarr; 0x7D 0x5E</span>).</td></tr>
-        <tr><td><span class="mono">HW_MTU</span> &amp; Bitrate</td><td><span class="mono">262,144</span> bytes (256 KB); guessed bitrate = <span class="mono">1,000,000,000</span> bps (1 Gbps); <span class="mono">AUTOCONFIGURE_MTU = True</span>.</td></tr>
-        <tr><td>Client Reconnect</td><td>Retries every <span class="mono">RECONNECT_WAIT = 8</span> seconds if master daemon restarts!</td></tr>
+        <tr><td>Socket Endpoints</td><td>Linux/Android (<span class="mono">shared_instance_type=unix</span>): abstract Unix domain socket <span class="mono">\0rns/&lt;instance_name&gt;</span> (default <span class="mono">\0rns/default</span>). TCP mode / Windows / macOS: TCP loopback <span class="mono">127.0.0.1:37428</span> with <span class="mono">TCP_NODELAY = 1</span>.</td></tr>
+        <tr><td>Framing &amp; Bounds</td><td>Simplified HDLC framing: <span class="mono">0x7E</span> (<span class="mono">FLAG</span>), <span class="mono">0x7D</span> (<span class="mono">ESC</span>), XOR mask <span class="mono">0x20</span> (<span class="mono">0x7D &rarr; 0x7D 0x5D</span>; <span class="mono">0x7E &rarr; 0x7D 0x5E</span>). Minimum valid frame length = <span class="mono">19</span> bytes (<span class="mono">HEADER_MINSIZE</span>); max frame = <span class="mono">HW_MTU</span>.</td></tr>
+        <tr><td><span class="mono">HW_MTU</span> &amp; Bitrate</td><td><span class="mono">262,144</span> bytes (256 KB); default bitrate = <span class="mono">1,000,000,000</span> bps (1 Gbps); <span class="mono">AUTOCONFIGURE_MTU = True</span>.</td></tr>
+        <tr><td>Ingress Limit &amp; Client State</td><td><span class="mono">should_ingress_limit() = False</span> (local apps are never burst-throttled). Connected Shared Clients automatically force <span class="mono">transport_enabled = False</span> and <span class="mono">allow_probes = False</span> locally so the Master handles all routing.</td></tr>
+        <tr><td>Client Reconnect &amp; Error Exit</td><td>Client reconnect tries every <span class="mono">RECONNECT_WAIT = 8</span> seconds; if shared connection permanently dies (<span class="mono">teardown</span> while connected to shared instance), log critical error and exit cleanly.</td></tr>
       </tbody>
     </table>
 
     <div class="box-bad">
       <span class="box-title">Critical Do Not Rules</span>
       <ul>
+        <li>Never configure Local Interface inside <span class="mono">[interfaces]</span>—it is governed strictly by <span class="mono">share_instance = Yes</span> inside <span class="mono">[reticulum]</span>.</li>
         <li>Never bind <span class="mono">LocalServerInterface</span> onto <span class="mono">0.0.0.0</span> or any public network IP—it MUST remain local loopback (<span class="mono">127.0.0.1</span>) or Unix domain socket only!</li>
+        <li>Never let a <span class="mono">require_shared_instance</span> utility silently boot as its own Master if no Shared Instance is running—refuse and error cleanly instead.</li>
         <li>Never skip HDLC escaping on raw socket reads; multiple packets often arrive back-to-back inside one <span class="mono">recv()</span> chunk.</li>
       </ul>
     </div>

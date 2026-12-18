@@ -135,12 +135,13 @@
       </tbody>
     </table>
 
-    <h2>Forward-Secret Ratchets &amp; Stamp Timing Constants</h2>
+    <h2>Forward-Secret Ratchets, Deferral &amp; Stamp Rules</h2>
     <ul>
       <li><strong><span class="mono">RATCHET_COUNT = 512</span>:</strong> Keep up to 512 recent ratchet private keys (newest at index 0) persisted atomically as signed msgpack encrypted under the identity's own static X25519 key!</li>
       <li><strong><span class="mono">RATCHET_INTERVAL = 1800</span> seconds (30 minutes):</strong> Minimum age before rotating a fresh X25519 ratchet key on announce emission.</li>
-      <li><strong>16-Byte Path Response Cache:</strong> When answering a Path Request carrying a <span class="mono">tag</span>, cache the built announce blob under that tag so duplicate Path Requests return consistent bytes with <span class="mono">context = PATH_RESPONSE (0x0B)</span>.</li>
-      <li><strong>2-Byte Link Cost Format:</strong> Inside the 18-byte announce extension payload, <span class="mono">ext_payload[16] = cost_fp_low_byte</span> and <span class="mono">ext_payload[17] = cost_fp_high_byte</span> (note little-endian swap of the 2-byte fixed-point cost: <span class="mono">bytes([cost_bytes[1], cost_bytes[0]])</span>).</li>
+      <li><strong>Timebase Deferral (2.5s):</strong> Non-path-response announces check <span class="mono">int(time.time()) &lt;= self.announce_timebase</span>; if triggered within the same whole second, defer emission by <span class="mono">2.5s</span> (dropping duplicate already-deferred calls) so <span class="mono">random_hash[5:10]</span> stays strictly monotonic.</li>
+      <li><strong>Path Response Tag Cache (<span class="mono">PR_TAG_WINDOW = 30s</span>):</strong> When answering a Path Request carrying a <span class="mono">tag</span>, purge entries older than 30s and return cached announce bytes with <span class="mono">context = PATH_RESPONSE (0x0B)</span>.</li>
+      <li><strong>Destination Cost Caps &amp; Material:</strong> <span class="mono">stamp_material() = dest_hash || public_key || name_hash</span>. <span class="mono">set_value()</span> clamps between <span class="mono">DESTINATION_VALUE</span> and <span class="mono">STAMP_COST_CAP (100)</span>; <span class="mono">set_link_cost()</span> clamps between <span class="mono">0</span> and <span class="mono">LINK_COST_CAP (40)</span>. Inside the 18-byte announce extension payload, <span class="mono">ext_payload[16] = cost_bytes[1]</span> (mantissa) and <span class="mono">ext_payload[17] = cost_bytes[0]</span> (integer cost anchor).</li>
     </ul>
 
     <div class="box-bad">

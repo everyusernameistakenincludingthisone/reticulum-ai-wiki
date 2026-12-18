@@ -3,10 +3,25 @@
 @layer base {
   html {
     background-color: #000000;
-    color: #e6f7ff;
+    color: #9ce7f5;
     font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     scroll-behavior: smooth;
     color-scheme: dark;
+  }
+
+  a {
+    color: #d946ef;
+    text-decoration: underline;
+    text-decoration-color: rgba(217, 70, 239, 0.45);
+    text-underline-offset: 3px;
+    text-shadow: 0 0 8px rgba(217, 70, 239, 0.35);
+    transition: color 0.16s ease, text-decoration-color 0.16s ease, text-shadow 0.16s ease;
+  }
+
+  a:hover {
+    color: #f0abfc;
+    text-decoration-color: #f0abfc;
+    text-shadow: 0 0 12px rgba(240, 171, 252, 0.65);
   }
 
   h1,
@@ -29,10 +44,10 @@
     background: #000000;
   }
   ::-webkit-scrollbar-thumb {
-    background: #123344;
+    background: #103242;
     border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #00f0ff;
+    background: #22d3ee;
   }
 }

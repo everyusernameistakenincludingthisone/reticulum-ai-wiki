@@ -129,15 +129,15 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-[#E6F7FF] flex flex-col">
-      {/* Top Bar: Black + Neon Cyan, strict single-line */}
-      <header className="sticky top-0 z-40 bg-black/95 backdrop-blur border-b border-[#123344] px-4 lg:px-6 py-3">
+    <div className="min-h-screen bg-black text-[#9CE7F5] flex flex-col">
+      {/* Top Bar: Black + Easy-on-Eyes Cyan + Neon Purple External Links */}
+      <header className="sticky top-0 z-40 bg-black/95 backdrop-blur border-b border-[#103242] px-4 lg:px-6 py-3">
         <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
-              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#123344] text-[#00F0FF] hover:border-[#00F0FF]"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#103242] text-[#22D3EE] hover:border-[#22D3EE]"
               aria-label="Toggle docs navigation"
             >
               {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -145,20 +145,20 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMode('overview')}
-              className="font-display text-base sm:text-lg font-bold tracking-tight text-[#00F0FF] whitespace-nowrap shrink-0 hover:text-[#67E8F9]"
+              className="font-display text-base sm:text-lg font-bold tracking-tight text-[#22D3EE] whitespace-nowrap shrink-0 hover:text-[#67E8F9]"
             >
               Reticulum Pure Core Wiki
             </button>
           </div>
 
-          <nav className="hidden md:flex items-center gap-2 bg-[#060B12] border border-[#123344] rounded-lg p-1">
+          <nav className="hidden md:flex items-center gap-2 bg-[#03090F] border border-[#103242] rounded-lg p-1">
             <button
               type="button"
               onClick={() => setMode('overview')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 mode === 'overview'
-                  ? 'bg-[#00F0FF] text-black'
-                  : 'text-[#8FB8CC] hover:text-[#00F0FF]'
+                  ? 'bg-[#22D3EE] text-black'
+                  : 'text-[#5EA2BA] hover:text-[#22D3EE]'
               }`}
             >
               <PlayCircle className="w-3.5 h-3.5" />
@@ -169,8 +169,8 @@ export default function App() {
               onClick={() => setMode('ai-builder')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 mode === 'ai-builder'
-                  ? 'bg-[#00F0FF] text-black'
-                  : 'text-[#8FB8CC] hover:text-[#00F0FF]'
+                  ? 'bg-[#22D3EE] text-black'
+                  : 'text-[#5EA2BA] hover:text-[#22D3EE]'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -181,8 +181,8 @@ export default function App() {
               onClick={() => setMode('reader')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 mode === 'reader'
-                  ? 'bg-[#00F0FF] text-black'
-                  : 'text-[#8FB8CC] hover:text-[#00F0FF]'
+                  ? 'bg-[#22D3EE] text-black'
+                  : 'text-[#5EA2BA] hover:text-[#22D3EE]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export default function App() {
               href="./wiki/index.html"
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#8FB8CC] hover:text-[#00F0FF] border border-[#123344] hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#D580FF] hover:text-[#F0ABFC] bg-[#D580FF]/10 border border-[#D580FF]/45 hover:border-[#F0ABFC] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <FolderTree className="w-3.5 h-3.5" />
               <span>Static Tree</span>
@@ -203,7 +203,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => openById('ai-start')}
-              className="px-3.5 py-2 text-xs font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-xs font-bold text-black bg-[#4ADE80] hover:bg-[#86EFAC] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Open AI Start
             </button>
@@ -217,17 +217,17 @@ export default function App() {
         <aside
           className={`${
             sidebarOpen ? 'fixed inset-y-0 left-0 z-30 pt-16 flex' : 'hidden'
-          } lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:flex flex-col w-72 shrink-0 bg-[#04070C] border-r border-[#123344]`}
+          } lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:flex flex-col w-72 shrink-0 bg-[#02060B] border-r border-[#103242]`}
         >
-          <div className="p-3.5 border-b border-[#123344] space-y-2.5">
+          <div className="p-3.5 border-b border-[#103242] space-y-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#00F0FF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#22D3EE] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter 31 spec files..."
-                className="w-full bg-black border border-[#123344] focus:border-[#00F0FF] focus:outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#E6F7FF] placeholder-[#8FB8CC]/60"
+                className="w-full bg-black border border-[#103242] focus:border-[#22D3EE] focus:outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#9CE7F5] placeholder-[#5EA2BA]/70"
               />
             </div>
 
@@ -240,8 +240,8 @@ export default function App() {
                 }}
                 className={`px-2.5 py-1.5 text-xs font-semibold rounded-md border ${
                   mode === 'overview'
-                    ? 'bg-[#00F0FF] text-black border-[#00F0FF]'
-                    : 'bg-black text-[#8FB8CC] border-[#123344]'
+                    ? 'bg-[#22D3EE] text-black border-[#22D3EE]'
+                    : 'bg-black text-[#5EA2BA] border-[#103242]'
                 }`}
               >
                 Overview
@@ -254,8 +254,8 @@ export default function App() {
                 }}
                 className={`px-2.5 py-1.5 text-xs font-semibold rounded-md border ${
                   mode === 'ai-builder'
-                    ? 'bg-[#00F0FF] text-black border-[#00F0FF]'
-                    : 'bg-black text-[#8FB8CC] border-[#123344]'
+                    ? 'bg-[#22D3EE] text-black border-[#22D3EE]'
+                    : 'bg-black text-[#5EA2BA] border-[#103242]'
                 }`}
               >
                 AI Interview
@@ -269,7 +269,7 @@ export default function App() {
               if (items.length === 0) return null;
               return (
                 <div key={group.id}>
-                  <div className="px-2 mb-1.5 text-[11px] font-mono uppercase tracking-wider text-[#00F0FF]">
+                  <div className="px-2 mb-1.5 text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
                     {group.label}
                   </div>
                   <div className="space-y-0.5">
@@ -282,8 +282,8 @@ export default function App() {
                           onClick={() => openDoc(doc)}
                           className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 ${
                             isActive
-                              ? 'bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/50 font-semibold'
-                              : 'text-[#8FB8CC] hover:text-white hover:bg-[#060B12] border border-transparent'
+                              ? 'bg-[#22D3EE]/12 text-[#22D3EE] border border-[#22D3EE]/50 font-semibold'
+                              : 'text-[#7CC4DA] hover:text-[#F0ABFC] hover:bg-[#D580FF]/10 border border-transparent'
                           }`}
                         >
                           <span className="truncate">{doc.title}</span>
@@ -303,22 +303,22 @@ export default function App() {
           {mode === 'overview' && (
             <div className="space-y-8 max-w-[1060px] mx-auto">
               {/* Hero */}
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-[#060B12] border border-[#123344] rounded-xl p-5 lg:p-7">
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch bg-[#03090F] border border-[#103242] rounded-xl p-5 lg:p-7">
                 <div className="lg:col-span-6 flex flex-col justify-between gap-5">
                   <div className="space-y-3">
-                    <div className="text-xs font-mono text-[#00F0FF] flex items-center gap-2 flex-wrap">
+                    <div className="text-xs font-mono text-[#22D3EE] flex items-center gap-2 flex-wrap">
                       <span>PURE RNS CORE</span>
                       <span>·</span>
                       <span>32 STANDALONE HTML FILES</span>
                       <span>·</span>
-                      <span>ZERO CODE SNIPPETS</span>
+                      <span>100% PYTHON PARITY</span>
                     </div>
 
-                    <h1 className="text-2xl sm:text-3xl font-bold text-white leading-tight [text-wrap:balance]">
+                    <h1 className="text-2xl sm:text-3xl font-bold text-[#67E8F9] leading-tight [text-wrap:balance]">
                       Every Byte &amp; Rule of Reticulum—Clear for Kids, Exact for AI Builders
                     </h1>
 
-                    <p className="text-sm sm:text-base text-[#8FB8CC] leading-relaxed">
+                    <p className="text-sm sm:text-base text-[#8CE2F4] leading-relaxed">
                       Pick any file in the left sidebar to read it right away. Every page explains
                       how the piece works simply enough for a 10-year-old, followed by exact wire
                       bytes, bitmasks, formulas, timers, and Do/Do-Not rules so an AI can build the
@@ -330,7 +330,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => openById('ai-start')}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-black bg-[#4ADE80] hover:bg-[#86EFAC] rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                       <Cpu className="w-4 h-4" />
                       <span>Read AI Start Guide</span>
@@ -338,7 +338,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setMode('ai-builder')}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#00F0FF] bg-black border border-[#00F0FF]/50 hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#22D3EE] bg-black border border-[#22D3EE]/50 hover:border-[#22D3EE] rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                       <Sparkles className="w-4 h-4" />
                       <span>Configure AI Interview</span>
@@ -346,7 +346,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="lg:col-span-6 rounded-xl overflow-hidden border border-[#123344] bg-black min-h-[240px]">
+                <div className="lg:col-span-6 rounded-xl overflow-hidden border border-[#103242] bg-black min-h-[240px]">
                   <img
                     src="./src/assets/images/hero_mesh_postcards_1797444197816.jpg"
                     alt="Decentralized Reticulum mesh connecting a handheld LoRa radio, computer, and relay tower with encrypted packets"
@@ -363,10 +363,10 @@ export default function App() {
               <section className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                   <div>
-                    <p className="text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">
+                    <p className="text-xs font-mono uppercase tracking-wider text-[#22D3EE] mb-1">
                       Core Architecture Pictures
                     </p>
-                    <h2 className="text-xl font-bold text-white">
+                    <h2 className="text-xl font-bold text-[#67E8F9]">
                       Click Any Card to Open Its Byte Spec
                     </h2>
                   </div>
@@ -378,9 +378,9 @@ export default function App() {
                       key={card.title}
                       type="button"
                       onClick={() => openById(card.docId)}
-                      className="text-left bg-[#060B12] border border-[#123344] hover:border-[#00F0FF] rounded-xl overflow-hidden transition-colors flex flex-col group"
+                      className="text-left bg-[#03090F] border border-[#103242] hover:border-[#D580FF] hover:shadow-[0_0_20px_rgba(213,128,255,0.16)] rounded-xl overflow-hidden transition-all flex flex-col group"
                     >
-                      <div className="aspect-[4/3] w-full bg-black border-b border-[#123344] overflow-hidden">
+                      <div className="aspect-[4/3] w-full bg-black border-b border-[#103242] overflow-hidden">
                         <img
                           src={card.image}
                           alt={card.alt}
@@ -390,14 +390,14 @@ export default function App() {
                       </div>
                       <div className="p-4 flex-1 flex flex-col justify-between gap-2">
                         <div>
-                          <h3 className="text-base font-bold text-white group-hover:text-[#00F0FF] transition-colors mb-1">
+                          <h3 className="text-base font-bold text-[#67E8F9] group-hover:text-[#F0ABFC] transition-colors mb-1">
                             {card.title}
                           </h3>
-                          <p className="text-xs sm:text-sm text-[#8FB8CC] leading-relaxed">
+                          <p className="text-xs sm:text-sm text-[#8CE2F4] leading-relaxed">
                             {card.caption}
                           </p>
                         </div>
-                        <span className="text-xs font-mono text-[#00F0FF] pt-1">
+                        <span className="text-xs font-mono text-[#D580FF] group-hover:text-[#F0ABFC] pt-1">
                           Open specification &rarr;
                         </span>
                       </div>
@@ -410,20 +410,20 @@ export default function App() {
 
           {mode === 'ai-builder' && (
             <div className="max-w-[1060px] mx-auto space-y-6">
-              <div className="bg-[#060B12] border border-[#123344] rounded-xl p-6 space-y-6">
+              <div className="bg-[#03090F] border border-[#103242] rounded-xl p-6 space-y-6">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                   <div>
-                    <p className="text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">
+                    <p className="text-xs font-mono uppercase tracking-wider text-[#22D3EE] mb-1">
                       Interactive Preview of wiki/ai-start.html
                     </p>
-                    <h1 className="text-2xl font-bold text-white">
+                    <h1 className="text-2xl font-bold text-[#67E8F9]">
                       AI Interview Before Building Pure RNS
                     </h1>
                   </div>
                   <button
                     type="button"
                     onClick={() => openById('ai-start')}
-                    className="px-4 py-2 text-xs font-semibold text-[#00F0FF] bg-black border border-[#00F0FF]/60 hover:border-[#00F0FF] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start"
+                    className="px-4 py-2 text-xs font-semibold text-[#D580FF] bg-black border border-[#D580FF]/55 hover:border-[#F0ABFC] hover:text-[#F0ABFC] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start"
                   >
                     Read Full ai-start.html
                   </button>
@@ -431,14 +431,14 @@ export default function App() {
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                   {/* Step 1: Language Choice */}
-                  <div className="lg:col-span-5 bg-black border border-[#123344] rounded-xl p-5 space-y-4">
+                  <div className="lg:col-span-5 bg-black border border-[#103242] rounded-xl p-5 space-y-4">
                     <div>
-                      <h2 className="text-base font-bold text-white">
+                      <h2 className="text-base font-bold text-[#67E8F9]">
                         1. Pick Target Language
                       </h2>
-                      <p className="text-xs sm:text-sm text-[#8FB8CC] mt-1">
-                        The AI recommends <strong className="text-[#00F0FF]">Rust</strong> or{' '}
-                        <strong className="text-[#00F0FF]">Go</strong> because AIs build the
+                      <p className="text-xs sm:text-sm text-[#8CE2F4] mt-1">
+                        The AI recommends <strong className="text-[#4ADE80]">Rust</strong> or{' '}
+                        <strong className="text-[#4ADE80]">Go</strong> because AIs build the
                         safest, cleanest networking systems in them today.
                       </p>
                     </div>
@@ -451,36 +451,42 @@ export default function App() {
                           onClick={() => setSelectedLang(lang)}
                           className={`px-3.5 py-2.5 text-left rounded-lg border transition-colors ${
                             selectedLang === lang
-                              ? 'bg-[#00F0FF]/15 border-[#00F0FF] text-white'
-                              : 'bg-[#060B12] border-[#123344] text-[#8FB8CC] hover:border-[#00F0FF]/60'
+                              ? 'bg-[#22D3EE]/15 border-[#22D3EE] text-[#67E8F9]'
+                              : 'bg-[#03090F] border-[#103242] text-[#7CC4DA] hover:border-[#22D3EE]/60'
                           }`}
                         >
                           <div className="text-sm font-bold">{lang}</div>
-                          <div className="text-[11px] font-mono text-[#00F0FF]">
+                          <div
+                            className={`text-[11px] font-mono ${
+                              lang === 'Rust' || lang === 'Go' ? 'text-[#4ADE80]' : 'text-[#22D3EE]'
+                            }`}
+                          >
                             {lang === 'Rust' || lang === 'Go' ? 'Recommended' : 'Supported'}
                           </div>
                         </button>
                       ))}
                     </div>
 
-                    <div className="bg-[#060B12] border border-[#123344] rounded-lg p-4 text-xs text-[#8FB8CC] leading-relaxed">
-                      <div className="font-bold text-[#00F0FF] mb-1">Pure Core Scope Only</div>
-                      No web UI, no extra application protocol yet. Just clean, byte-exact RNS core
-                      and optional CLI utilities—with custom adapters easily dropped into{' '}
-                      <span className="font-mono text-white">wiki/interfaces/</span> later.
+                    <div className="bg-[#0F050A] border border-[#FF6B8B]/55 shadow-[0_0_20px_rgba(255,107,139,0.08)] rounded-lg p-4 text-xs text-[#9CE7F5] leading-relaxed">
+                      <div className="font-bold text-[#FF6B8B] mb-1">
+                        Strict Scope Guardrail (Do Not Add Extras)
+                      </div>
+                      No unrequested web UI, no custom app protocol yet. Just clean, byte-exact RNS
+                      core and optional CLI utilities—with custom adapters easily dropped into{' '}
+                      <span className="font-mono text-[#67E8F9]">wiki/interfaces/</span> later.
                     </div>
                   </div>
 
                   {/* Step 2: Interface Choices */}
-                  <div className="lg:col-span-7 bg-black border border-[#123344] rounded-xl p-5 space-y-4">
+                  <div className="lg:col-span-7 bg-black border border-[#103242] rounded-xl p-5 space-y-4">
                     <div>
-                      <h2 className="text-base font-bold text-white">
+                      <h2 className="text-base font-bold text-[#67E8F9]">
                         2. Pick Pure RNS Interfaces to Build
                       </h2>
-                      <p className="text-xs sm:text-sm text-[#8FB8CC] mt-1">
+                      <p className="text-xs sm:text-sm text-[#8CE2F4] mt-1">
                         Only real pure RNS interfaces appear here (from{' '}
-                        <span className="font-mono text-white">wiki/interfaces/</span>). New custom
-                        radios/links can be added cleanly into that folder anytime.
+                        <span className="font-mono text-[#22D3EE]">wiki/interfaces/</span>). New
+                        custom radios/links can be added cleanly into that folder anytime.
                       </p>
                     </div>
 
@@ -492,21 +498,21 @@ export default function App() {
                             key={iface.id}
                             className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
                               checked
-                                ? 'bg-[#00F0FF]/10 border-[#00F0FF]'
-                                : 'bg-[#060B12] border-[#123344] hover:border-[#00F0FF]/50'
+                                ? 'bg-[#4ADE80]/[0.07] border-[#4ADE80]/60'
+                                : 'bg-[#03090F] border-[#103242] hover:border-[#22D3EE]/50'
                             }`}
                           >
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleInterface(iface.id)}
-                              className="mt-1 accent-[#00F0FF]"
+                              className="mt-1 accent-[#4ADE80]"
                             />
                             <span className="min-w-0">
-                              <span className="block text-sm font-semibold text-white">
+                              <span className="block text-sm font-semibold text-[#67E8F9]">
                                 {iface.title}
                               </span>
-                              <span className="block text-xs text-[#8FB8CC]">
+                              <span className="block text-xs text-[#7CC4DA]">
                                 {iface.simpleSummary}
                               </span>
                             </span>
@@ -517,18 +523,18 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Generated Prompt Box */}
-                <div className="bg-black border border-[#00F0FF]/60 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {/* Generated Prompt Box — Neon Green Framed */}
+                <div className="bg-[#03120B] border border-[#4ADE80]/60 shadow-[0_0_24px_rgba(74,222,128,0.09)] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <div className="text-xs font-mono uppercase tracking-wider text-[#00F0FF]">
+                    <div className="text-xs font-mono uppercase tracking-wider text-[#4ADE80]">
                       Copy-Paste Instruction for Your Builder AI
                     </div>
-                    <p className="text-sm text-[#E6F7FF] leading-relaxed">{aiPromptSummary}</p>
+                    <p className="text-sm text-[#9CE7F5] leading-relaxed">{aiPromptSummary}</p>
                   </div>
                   <button
                     type="button"
                     onClick={copyPrompt}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-black bg-[#4ADE80] hover:bg-[#86EFAC] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
                   >
                     {copiedPrompt ? (
                       <Check className="w-3.5 h-3.5" />
@@ -543,30 +549,30 @@ export default function App() {
           )}
 
           {mode === 'reader' && (
-            <div className="flex flex-col h-[calc(100vh-110px)] min-h-[580px] bg-[#060B12] border border-[#123344] rounded-xl overflow-hidden">
+            <div className="flex flex-col h-[calc(100vh-110px)] min-h-[580px] bg-[#03090F] border border-[#103242] rounded-xl overflow-hidden">
               {/* Reader Sub-Header */}
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-black border-b border-[#123344]">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-black border-b border-[#103242]">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-mono text-[#8FB8CC] flex items-center gap-1.5 flex-wrap">
+                  <div className="text-[11px] font-mono text-[#5EA2BA] flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
                       onClick={() => setMode('overview')}
-                      className="text-[#00F0FF] hover:underline"
+                      className="text-[#D580FF] hover:text-[#F0ABFC] hover:underline"
                     >
                       wiki
                     </button>
                     <span>/</span>
                     {activeDoc.category !== 'entry' && (
                       <>
-                        <span className="text-[#00F0FF]">{activeDoc.category}</span>
+                        <span className="text-[#22D3EE]">{activeDoc.category}</span>
                         <span>/</span>
                       </>
                     )}
-                    <span className="text-white truncate">{activeDoc.path.split('/').pop()}</span>
+                    <span className="text-[#67E8F9] truncate">{activeDoc.path.split('/').pop()}</span>
                     <span>·</span>
                     <span className="truncate">{activeDoc.sourceModule}</span>
                   </div>
-                  <h1 className="text-base sm:text-lg font-bold text-white truncate">
+                  <h1 className="text-base sm:text-lg font-bold text-[#67E8F9] truncate">
                     {activeDoc.title}
                   </h1>
                 </div>
@@ -576,25 +582,25 @@ export default function App() {
                     type="button"
                     disabled={!prevDoc}
                     onClick={() => prevDoc && openDoc(prevDoc)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#E6F7FF] bg-[#060B12] border border-[#123344] enabled:hover:border-[#00F0FF] disabled:opacity-35 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#9CE7F5] bg-[#03090F] border border-[#103242] enabled:hover:border-[#22D3EE] disabled:opacity-35 rounded-lg transition-colors whitespace-nowrap shrink-0"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5 text-[#00F0FF]" />
+                    <ChevronLeft className="w-3.5 h-3.5 text-[#22D3EE]" />
                     <span className="hidden sm:inline">Prev</span>
                   </button>
                   <button
                     type="button"
                     disabled={!nextDoc}
                     onClick={() => nextDoc && openDoc(nextDoc)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#E6F7FF] bg-[#060B12] border border-[#123344] enabled:hover:border-[#00F0FF] disabled:opacity-35 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#9CE7F5] bg-[#03090F] border border-[#103242] enabled:hover:border-[#22D3EE] disabled:opacity-35 rounded-lg transition-colors whitespace-nowrap shrink-0"
                   >
                     <span className="hidden sm:inline">Next</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-[#00F0FF]" />
+                    <ChevronRight className="w-3.5 h-3.5 text-[#22D3EE]" />
                   </button>
                   <a
                     href={activeDoc.path}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-black bg-[#00F0FF] hover:bg-[#67E8F9] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-black bg-[#D580FF] hover:bg-[#F0ABFC] rounded-lg transition-colors whitespace-nowrap shrink-0"
                   >
                     <span>Standalone</span>
                     <ExternalLink className="w-3 h-3" />

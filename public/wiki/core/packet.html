@@ -173,10 +173,10 @@
       <li><span class="mono">packet_hash = SHA-256(hashable_part)</span> (32 bytes full hash used in explicit proofs &amp; deduplication; truncated 16 bytes when stored in truncated lists).</li>
     </ol>
 
-    <h2>Explicit Delivery Proofs (<span class="mono">PacketReceipt</span>)</h2>
+    <h2>Explicit &amp; Implicit Delivery Proofs (<span class="mono">PacketReceipt</span>)</h2>
     <ul>
-      <li>Explicit Proof payload (<span class="mono">EXPL_LENGTH = 96</span> bytes): <span class="mono">packet_hash (32B) || ed25519_signature(packet_hash) (64B)</span>.</li>
-      <li>Implicit proofs (<span class="mono">64B</span> signature alone) are NOT validated by current <span class="mono">PacketReceipt</span>—always send explicit 96-byte proofs on <span class="mono">SINGLE</span> and <span class="mono">LINK</span> deliveries!</li>
+      <li><strong>Explicit Proof (<span class="mono">EXPL_LENGTH = 96</span> bytes):</strong> <span class="mono">packet_hash (32B) || ed25519_signature(packet_hash) (64B)</span>. Always used when <span class="mono">[reticulum] use_implicit_proof = False</span> AND always currently emitted/expected for <span class="mono">LINK</span> packet proofs (<span class="mono">Link.prove_packet</span>).</li>
+      <li><strong>Implicit Proof (<span class="mono">IMPL_LENGTH = 64</span> bytes):</strong> <span class="mono">ed25519_signature(packet_hash) (64B)</span> alone (omitting the 32B hash prefix). Used by default for <span class="mono">SINGLE</span> packets because <span class="mono">use_implicit_proof</span> defaults to <span class="mono">True</span>; <span class="mono">PacketReceipt.validate_proof()</span> validates both 96-byte explicit and 64-byte implicit proofs!</li>
       <li>Default timeout: <span class="mono">max(hops, 1) * 6.0 + 5.0</span> seconds (or explicit custom timeout). Status states: <span class="mono">FAILED = 0x00</span>, <span class="mono">SENT = 0x01</span>, <span class="mono">DELIVERED = 0x02</span>, <span class="mono">CULLED = 0xFF</span>.</li>
     </ul>
 
