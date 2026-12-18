@@ -114,7 +114,7 @@ export default function App() {
     .map((i) => i.title)
     .join(', ');
 
-  const aiPromptSummary = `Read ./wiki/ai-start.html first, then read every file in ./wiki/core/ and ./wiki/crypto/, plus only these selected interfaces in ./wiki/interfaces/: ${
+  const aiPromptSummary = `First read ./wiki/ai-start.html and verify what the latest released version of markqvist/Reticulum is (this wiki targets RNS v1.6.2): if you cannot check, ask me whether to continue; if a newer version exists, ask if I want to continue with this older v1.6.2 spec (if yes, build; if no, abort and tell me to contact the Reticulum Wiki maintainer for the latest release). Once confirmed, read every file in ./wiki/core/ and ./wiki/crypto/, plus only these selected interfaces in ./wiki/interfaces/: ${
     selectedInterfaceNames || 'None selected'
   }. Build pure Reticulum core in ${selectedLang} following every byte offset, bitmask, and constant in the wiki, with no unrequested frontend.`;
 
@@ -427,6 +427,13 @@ export default function App() {
                   >
                     Read Full ai-start.html
                   </button>
+                </div>
+
+                <div className="bg-[#110C04] border border-[#FBBF24]/55 shadow-[0_0_20px_rgba(251,191,36,0.08)] rounded-lg p-4 text-xs sm:text-sm text-[#9CE7F5] leading-relaxed">
+                  <div className="font-bold text-[#FBBF24] mb-1">
+                    Step 0 · Mandatory Latest Reticulum Check (Audited Baseline: RNS v1.6.2)
+                  </div>
+                  Before writing code, the AI checks the latest official <span className="font-mono text-[#67E8F9]">markqvist/Reticulum</span> release: if unreachable, it asks whether to continue from <span className="font-mono text-[#67E8F9]">v1.6.2</span>; if a newer release exists, it asks whether to continue with this older spec—if you decline, it aborts and tells you to contact the Reticulum Wiki maintainer for an update.
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

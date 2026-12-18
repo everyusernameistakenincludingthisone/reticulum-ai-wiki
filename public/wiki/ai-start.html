@@ -32,9 +32,25 @@
       Different people want Reticulum running in different programming languages and talking over different kinds of wires or radios. One person only wants LoRa walkie-talkies and local Wi-Fi. Another person wants an internet Backbone server plus I2P tunnels. Without this checklist, an AI would guess blindly, add extra websites nobody asked for, or pick weak settings.
     </p>
 
+    <div class="box-warn">
+      <span class="box-title">Step 0 — Mandatory Latest Reticulum Version Check (Audited Baseline: RNS v1.6.2)</span>
+      <p>
+        This wiki is verified byte-for-byte against official Python <strong><span class="mono">markqvist/Reticulum v1.6.2</span></strong>. Before asking language or interface questions or writing any code, the AI MUST check what the latest released version of Reticulum (<span class="mono">markqvist/Reticulum</span> / PyPI <span class="mono">rns</span>) is:
+      </p>
+      <ul>
+        <li><strong>If the AI cannot check / cannot find the latest version (for example, offline mode):</strong> Tell the user you cannot verify the latest upstream Reticulum release and ask if they want to continue building from the wiki's <span class="mono">v1.6.2</span> spec. If No, abort.</li>
+        <li><strong>If a newer version than <span class="mono">v1.6.2</span> exists:</strong> Warn the user clearly that this wiki covers <span class="mono">v1.6.2</span> while a newer release is out, and ask if they want to continue building with this older version. If <strong>Yes</strong>, build strictly from this wiki. If <strong>No</strong>, <strong>abort immediately</strong> without writing code and tell the user: <em>"Contact the Reticulum Wiki maintainer (the Reticulum Wiki guy) and ask for an update covering the latest Reticulum release."</em></li>
+        <li><strong>If <span class="mono">v1.6.2</span> matches the latest release:</strong> Confirm it is up to date and move straight to Step 1 below.</li>
+      </ul>
+    </div>
+
     <h2>Mandatory Questions the AI Must Ask First</h2>
-    <p>Before writing a single file of backend code, the AI must ask the user these exact questions and wait for answers:</p>
+    <p>After clearing the Step 0 version check above, and before writing a single file of backend code, the AI must ask the user these exact questions and wait for answers:</p>
     <ol>
+      <li>
+        <strong>Version confirmation check (Step 0):</strong><br />
+        Confirm latest Reticulum version status per the rule above (<span class="mono">RNS v1.6.2</span> baseline).
+      </li>
       <li>
         <strong>Which programming language should we build the pure RNS core in?</strong><br />
         Explicitly recommend <strong>Rust</strong> (best for memory safety, tight byte packing, and embedded/LoRa serial control) or <strong>Go</strong> (best for simple single-binary networking, goroutines, and clean TCP/I2P concurrency), because AI assistants produce their most reliable, fast, bug-free systems code in Rust and Go today. If the user prefers Kotlin, C, Zig, or another language, honor their choice.

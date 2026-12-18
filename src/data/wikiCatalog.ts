@@ -17,13 +17,13 @@ export const WIKI_DOCS: WikiDocEntry[] = [
     title: 'AI Start Guide',
     category: 'entry',
     path: './wiki/ai-start.html',
-    sourceModule: 'AI Onboarding Protocol',
+    sourceModule: 'AI Onboarding Protocol (RNS v1.6.2)',
     purpose:
-      'Mandatory interview checklist an AI reads before building: asks language (recommends Rust or Go), asks which interfaces to include, sets pure core scope, and locks the build order.',
+      'Mandatory onboarding interview: verifies latest Reticulum release against v1.6.2 baseline (asks user before proceeding if offline or outdated, aborts & refers to maintainer if declined), asks language and interfaces, and locks pure core build order.',
     simpleSummary:
-      'A clear starting checklist so the AI asks you what language and hardware adapters you want instead of guessing.',
+      'Checks you are building the right Reticulum version first, then asks what language and hardware adapters you want instead of guessing.',
     aiMustDo:
-      'Ask language (recommend Rust or Go) and exact interface selection from interfaces/ before writing code.',
+      'Check latest Reticulum release vs v1.6.2 first (ask user if unreachable/older; abort and refer to Reticulum Wiki maintainer if declined), then ask language (Rust/Go) and exact interfaces.',
   },
   {
     id: 'reticulum',
