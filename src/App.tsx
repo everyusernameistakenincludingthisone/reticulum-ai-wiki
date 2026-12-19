@@ -26,14 +26,116 @@ import {
 
 type WorkspaceMode = 'overview' | 'ai-builder' | 'reader';
 
+type TargetPlatform =
+  | 'Android'
+  | 'Windows'
+  | 'Linux'
+  | 'macOS'
+  | 'iOS'
+  | 'Browser / Web'
+  | 'Embedded / MCU'
+  | 'Other';
+
+type AppStructure = 'hub' | 'all-in-one' | 'sdk' | 'custom';
+
+const PLATFORM_OPTIONS: { id: TargetPlatform; note: string }[] = [
+  { id: 'Android', note: 'Foreground Service, BLE/Wi-Fi, USB OTG' },
+  { id: 'Windows', note: 'Service/Tray daemon, COM ports' },
+  { id: 'Linux', note: 'systemd, Unix sockets, TUN/serial' },
+  { id: 'macOS', note: 'launchd agent, loopback/Unix' },
+  { id: 'iOS', note: 'Strict background limits' },
+  { id: 'Browser / Web', note: 'WS / WebTransport / HTTPS only' },
+  { id: 'Embedded / MCU', note: 'Lean leaf / bridge firmware' },
+  { id: 'Other', note: 'Custom OS or runtime' },
+];
+
+const PLATFORM_INCOMPATIBILITIES: Record<TargetPlatform, Record<string, string>> = {
+  Android: {
+    vsock: 'Linux host/VM only',
+  },
+  Windows: {
+    vsock: 'Linux host/VM only',
+    hotspot: 'Android Local-Only Hotspot API',
+    'wifi-join': 'Android WifiNetworkSpecifier API',
+    'wifi-aware': 'Android Wi-Fi Aware (NAN) API',
+    'wifi-direct': 'Android WifiP2pManager API',
+    nfc: 'Android ISO-DEP HCE API',
+  },
+  Linux: {
+    hotspot: 'Android Local-Only Hotspot API',
+    'wifi-join': 'Android WifiNetworkSpecifier API',
+    'wifi-aware': 'Android Wi-Fi Aware (NAN) API',
+    'wifi-direct': 'Android WifiP2pManager API',
+    nfc: 'Android ISO-DEP HCE API',
+  },
+  macOS: {
+    vsock: 'Linux host/VM only',
+    hotspot: 'Android Local-Only Hotspot API',
+    'wifi-join': 'Android WifiNetworkSpecifier API',
+    'wifi-aware': 'Android Wi-Fi Aware (NAN) API',
+    'wifi-direct': 'Android WifiP2pManager API',
+    nfc: 'Android ISO-DEP HCE API',
+  },
+  iOS: {
+    rnode: 'No USB OTG serial RNode on iOS',
+    'serial-kiss': 'No raw USB serial ports on iOS',
+    pipe: 'No arbitrary subprocess pipes on iOS',
+    vsock: 'Linux host/VM only',
+    hotspot: 'Android Local-Only Hotspot API',
+    'wifi-join': 'Android WifiNetworkSpecifier API',
+    'wifi-aware': 'Android Wi-Fi Aware (NAN) API',
+    'wifi-direct': 'Android WifiP2pManager API',
+    nfc: 'Android ISO-DEP HCE API',
+    sdr: 'No raw SDR USB access on iOS',
+  },
+  'Browser / Web': {
+    local: 'No raw loopback/Unix sockets in browser',
+    auto: 'No IPv6 multicast in browser',
+    tcp: 'No raw TCP sockets in browser',
+    backbone: 'No raw TCP server in browser',
+    udp: 'No raw UDP sockets in browser',
+    rnode: 'Use WebSerial only if host bridges KISS; not native RNode daemon',
+    'serial-kiss': 'No native daemon serial access in browser',
+    pipe: 'No subprocess stdin/stdout in browser',
+    i2p: 'Needs external I2P SAM daemon',
+    weave: 'No raw hardware access in browser',
+    bluetooth: 'Web Bluetooth cannot run BLE peripheral/advertising mesh',
+    yggdrasil: 'No TUN devices in browser',
+    hotspot: 'No OS hotspot API in browser',
+    'wifi-join': 'No OS Wi-Fi join API in browser',
+    'wifi-aware': 'No Wi-Fi Aware in browser',
+    'wifi-direct': 'No Wi-Fi Direct in browser',
+    nfc: 'No ISO-DEP HCE in browser',
+    satellite: 'No raw modem/radio API in browser',
+    quic: 'Browser uses WebTransport, not raw QUIC ALPN "rns"',
+    'dns-rendezvous': 'No raw UDP/DNS TXT socket in browser',
+    'iodine-dns': 'No dns0 TUN in browser',
+    vsock: 'Linux host/VM only',
+    modem73: 'No raw TCP sockets in browser',
+    sdr: 'No native SDR driver access in browser',
+  },
+  'Embedded / MCU': {
+    i2p: 'Too heavy for typical MCU',
+    yggdrasil: 'No OS TUN device on bare-metal MCU',
+    hotspot: 'Android API only',
+    'wifi-join': 'Android API only',
+    'wifi-aware': 'Android API only',
+    'wifi-direct': 'Android API only',
+    nfc: 'Android HCE API only',
+    vsock: 'Linux host/VM only',
+    sdr: 'Requires SDR DSP host',
+  },
+  Other: {},
+};
+
 const SIDEBAR_GROUPS: { id: Exclude<WikiCategory, 'all'>; label: string }[] = [
   { id: 'entry', label: '01 · AI Start Guide' },
-  { id: 'core', label: '02 · Core Engine (14)' },
-  { id: 'crypto', label: '03 · Cryptography (4)' },
-  { id: 'interfaces', label: '04 · Interfaces (11)' },
-  { id: 'utilities', label: '05 · CLI Utilities (1)' },
-  { id: 'ecosystem', label: '06 · Ecosystem & Tools (9)' },
-  { id: 'ext-interfaces', label: '07 · Extended Interfaces (10)' },
+  { id: 'core', label: `02 · Core Engine (${WIKI_DOCS.filter((d) => d.category === 'core').length})` },
+  { id: 'crypto', label: `03 · Cryptography (${WIKI_DOCS.filter((d) => d.category === 'crypto').length})` },
+  { id: 'interfaces', label: `04 · Interfaces (${WIKI_DOCS.filter((d) => d.category === 'interfaces').length})` },
+  { id: 'utilities', label: `05 · CLI Utilities (${WIKI_DOCS.filter((d) => d.category === 'utilities').length})` },
+  { id: 'ecosystem', label: `06 · Ecosystem & Tools (${WIKI_DOCS.filter((d) => d.category === 'ecosystem').length})` },
+  { id: 'ext-interfaces', label: `07 · Extended Interfaces (${WIKI_DOCS.filter((d) => d.category === 'ext-interfaces').length})` },
 ];
 
 const VISUAL_CARDS = [
@@ -69,6 +171,9 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const [selectedPlatforms, setSelectedPlatforms] = useState<TargetPlatform[]>(['Android']);
+  const [appStructure, setAppStructure] = useState<AppStructure>('hub');
+  const [customStructureNote, setCustomStructureNote] = useState('');
   const [selectedLang, setSelectedLang] = useState<'Rust' | 'Go' | 'Kotlin' | 'Other'>('Rust');
   const [selectedInterfaces, setSelectedInterfaces] = useState<string[]>([
     'local',
@@ -131,6 +236,36 @@ export default function App() {
     );
   };
 
+  const togglePlatform = (p: TargetPlatform) => {
+    setSelectedPlatforms((prev) =>
+      prev.includes(p) ? (prev.length > 1 ? prev.filter((x) => x !== p) : prev) : [...prev, p]
+    );
+  };
+
+  const orderedExtInterfaces = useMemo(() => {
+    return [...EXT_INTERFACE_CHOICES].sort((a, b) => {
+      if (a.id === 'bluetooth') return -1;
+      if (b.id === 'bluetooth') return 1;
+      return 0;
+    });
+  }, []);
+
+  const compatibilityWarnings = useMemo(() => {
+    const out: { platform: TargetPlatform; id: string; title: string; reason: string }[] = [];
+    const chosenIds = [...selectedInterfaces, ...selectedExtInterfaces];
+    selectedPlatforms.forEach((platform) => {
+      const rules = PLATFORM_INCOMPATIBILITIES[platform];
+      chosenIds.forEach((id) => {
+        const reason = rules[id];
+        if (reason) {
+          const doc = WIKI_DOCS.find((d) => d.id === id);
+          out.push({ platform, id, title: doc ? doc.title : id, reason });
+        }
+      });
+    });
+    return out;
+  }, [selectedPlatforms, selectedInterfaces, selectedExtInterfaces]);
+
   const selectedInterfaceNames = INTERFACE_CHOICES.filter((i) =>
     selectedInterfaces.includes(i.id)
   )
@@ -143,11 +278,26 @@ export default function App() {
     .map((e) => e.title)
     .join(', ');
 
-  const selectedExtInterfaceNames = EXT_INTERFACE_CHOICES.filter((e) =>
-    selectedExtInterfaces.includes(e.id)
-  )
+  const selectedExtInterfaceNames = orderedExtInterfaces
+    .filter((e) => selectedExtInterfaces.includes(e.id))
     .map((e) => e.title)
     .join(', ');
+
+  const structureClause =
+    appStructure === 'hub'
+      ? 'Rough app structure: Option 1 — Shared-Instance Hub App (backend daemon/service with RNS settings, identity, interfaces, and shared-instance IPC separated from future frontend apps).'
+      : appStructure === 'all-in-one'
+        ? 'Rough app structure: Option 2 — Single All-In-One App bundling pure RNS core and all selected tools/protocols.'
+        : appStructure === 'sdk'
+          ? 'Rough app structure: Option 3 — Headless Core Library / SDK Only (zero UI).'
+          : `Rough app structure: Custom idea — ${customStructureNote.trim() || 'ask me to describe my preferred layout before coding'}.`;
+
+  const warningClause =
+    compatibilityWarnings.length > 0
+      ? ` Before coding, warn me about these platform incompatibilities and ask whether to skip, bridge through a host daemon, or stub them: ${compatibilityWarnings
+          .map((w) => `${w.platform}: ${w.title} (${w.reason})`)
+          .join('; ')}.`
+      : '';
 
   const optionalLayersClause = [
     selectedExtInterfaceNames
@@ -158,9 +308,9 @@ export default function App() {
       : '',
   ].join('');
 
-  const aiPromptSummary = `First read ./wiki/ai-start.html and verify what the latest released version of markqvist/Reticulum is (this wiki targets RNS v1.6.2): if you cannot check, ask me whether to continue; if a newer version exists, ask if I want to continue with this older v1.6.2 spec (if yes, build; if no, abort and tell me to contact the Reticulum Wiki maintainer for the latest release). Once confirmed, read every file in ./wiki/core/ and ./wiki/crypto/, plus only these selected core interfaces in ./wiki/interfaces/: ${
+  const aiPromptSummary = `First read ./wiki/ai-start.html and verify what the latest released version of markqvist/Reticulum is (this wiki targets RNS v1.6.2): if you cannot check, ask me whether to continue; if a newer version exists, ask if I want to continue with this older v1.6.2 spec (if yes, build; if no, abort and tell me to contact the Reticulum Wiki maintainer for the latest release). Target platform(s): ${selectedPlatforms.join(', ')}. ${structureClause}${warningClause} Once confirmed, read every file in ./wiki/core/ and ./wiki/crypto/, plus only these selected core interfaces in ./wiki/interfaces/: ${
     selectedInterfaceNames || 'None selected'
-  }. Build pure Reticulum core in ${selectedLang} following every byte offset, bitmask, and constant in the wiki, with no unrequested frontend.${optionalLayersClause}`;
+  }. Build pure Reticulum core in ${selectedLang} following every byte offset, bitmask, and constant in the wiki, with no unrequested extras.${optionalLayersClause}`;
 
   const copyPrompt = async () => {
     try {
@@ -230,7 +380,7 @@ export default function App() {
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Spec Reader (50)</span>
+              <span>Spec Reader ({WIKI_DOCS.length})</span>
             </button>
           </nav>
 
@@ -270,7 +420,7 @@ export default function App() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter 50 spec files..."
+                placeholder={`Filter ${WIKI_DOCS.length} spec files...`}
                 className="w-full bg-black border border-[#103242] focus:border-[#22D3EE] focus:outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#9CE7F5] placeholder-[#5EA2BA]/70"
               />
             </div>
@@ -480,12 +630,106 @@ export default function App() {
                   Before writing code, the AI checks the latest official <span className="font-mono text-[#67E8F9]">markqvist/Reticulum</span> release: if unreachable, it asks whether to continue from <span className="font-mono text-[#67E8F9]">v1.6.2</span>; if a newer release exists, it asks whether to continue with this older spec—if you decline, it aborts and tells you to contact the Reticulum Wiki maintainer for an update.
                 </div>
 
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Target Platform Selector */}
+                  <div className="bg-black border border-[#103242] rounded-xl p-5 space-y-3">
+                    <div>
+                      <h2 className="text-base font-bold text-[#67E8F9]">
+                        1. Pick Target Platform(s)
+                      </h2>
+                      <p className="text-xs text-[#8CE2F4] mt-1">
+                        Flags any selected interface that cannot run natively on that OS before the AI codes.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {PLATFORM_OPTIONS.map((p) => {
+                        const active = selectedPlatforms.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => togglePlatform(p.id)}
+                            className={`px-3 py-2 text-left rounded-lg border transition-colors ${
+                              active
+                                ? 'bg-[#22D3EE]/15 border-[#22D3EE] text-[#67E8F9]'
+                                : 'bg-[#03090F] border-[#103242] text-[#7CC4DA] hover:border-[#22D3EE]/60'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{p.id}</div>
+                            <div className="text-[11px] text-[#5EA2BA] leading-tight">{p.note}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Rough App Structure Selector */}
+                  <div className="bg-black border border-[#103242] rounded-xl p-5 space-y-3">
+                    <div>
+                      <h2 className="text-base font-bold text-[#67E8F9]">
+                        2. Rough App Structure
+                      </h2>
+                      <p className="text-xs text-[#8CE2F4] mt-1">
+                        Rough layout only — the AI adapts exact OS mechanics (Foreground Service, systemd, etc.).
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      {(
+                        [
+                          ['hub', '1. Shared-Instance Hub App', 'Backend service + RNS settings/core, separate from future frontend apps.'],
+                          ['all-in-one', '2. Single All-In-One App', 'One standalone app bundling core RNS + all selected tools/protocols.'],
+                          ['sdk', '3. Headless Core Library / SDK', 'Reusable zero-UI engine package for apps, CLIs, or firmware.'],
+                          ['custom', '4. Custom Idea', 'Describe your own rough layout below.'],
+                        ] as const
+                      ).map(([val, label, desc]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setAppStructure(val)}
+                          className={`w-full px-3 py-2 text-left rounded-lg border transition-colors ${
+                            appStructure === val
+                              ? 'bg-[#4ADE80]/12 border-[#4ADE80]/70 text-[#67E8F9]'
+                              : 'bg-[#03090F] border-[#103242] text-[#7CC4DA] hover:border-[#4ADE80]/50'
+                          }`}
+                        >
+                          <div className="text-xs font-bold">{label}</div>
+                          <div className="text-[11px] text-[#8CE2F4]">{desc}</div>
+                        </button>
+                      ))}
+                      {appStructure === 'custom' && (
+                        <input
+                          type="text"
+                          value={customStructureNote}
+                          onChange={(e) => setCustomStructureNote(e.target.value)}
+                          placeholder="Describe your app layout idea..."
+                          className="w-full bg-[#03090F] border border-[#4ADE80]/55 rounded-lg px-3 py-2 text-xs text-[#9CE7F5] placeholder-[#5EA2BA]/70 focus:outline-none focus:border-[#4ADE80]"
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {compatibilityWarnings.length > 0 && (
+                  <div className="bg-[#110C04] border border-[#FBBF24]/65 rounded-xl p-4 text-xs text-[#9CE7F5] space-y-1.5">
+                    <div className="font-bold text-[#FBBF24]">
+                      Platform Compatibility Warnings ({compatibilityWarnings.length}) — AI Will Ask Before Building
+                    </div>
+                    <ul className="list-disc pl-5 space-y-0.5">
+                      {compatibilityWarnings.map((w, idx) => (
+                        <li key={`${w.platform}-${w.id}-${idx}`}>
+                          <strong className="text-[#67E8F9]">{w.platform}</strong> · {w.title}: {w.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  {/* Step 1: Language Choice */}
+                  {/* Language Choice */}
                   <div className="lg:col-span-5 bg-black border border-[#103242] rounded-xl p-5 space-y-4">
                     <div>
                       <h2 className="text-base font-bold text-[#67E8F9]">
-                        1. Pick Target Language
+                        3. Pick Target Language
                       </h2>
                       <p className="text-xs sm:text-sm text-[#8CE2F4] mt-1">
                         The AI recommends <strong className="text-[#4ADE80]">Rust</strong> or{' '}
@@ -532,13 +776,29 @@ export default function App() {
                   <div className="lg:col-span-7 bg-black border border-[#103242] rounded-xl p-5 space-y-4">
                     <div>
                       <h2 className="text-base font-bold text-[#67E8F9]">
-                        2. Pick Pure RNS Interfaces to Build
+                        4. Pick Pure RNS Interfaces to Build
                       </h2>
                       <p className="text-xs sm:text-sm text-[#8CE2F4] mt-1">
-                        Only real pure RNS interfaces appear here (from{' '}
-                        <span className="font-mono text-[#22D3EE]">wiki/interfaces/</span>). New
-                        custom radios/links can be added cleanly into that folder anytime.
+                        Core RNS interfaces from{' '}
+                        <span className="font-mono text-[#22D3EE]">wiki/interfaces/</span>.
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => toggleExtInterface('bluetooth')}
+                        className={`mt-2.5 w-full text-left px-3 py-2 rounded-lg border text-xs transition-colors flex items-center justify-between gap-2 ${
+                          selectedExtInterfaces.includes('bluetooth')
+                            ? 'bg-[#D580FF]/15 border-[#D580FF] text-[#F0ABFC]'
+                            : 'bg-[#0C0514] border-[#D580FF]/45 text-[#9CE7F5] hover:border-[#D580FF]'
+                        }`}
+                      >
+                        <span>
+                          Need <strong className="text-[#D580FF]">Bluetooth LE Peer (RatSpeak)</strong>? It is kept outside core —{' '}
+                          {selectedExtInterfaces.includes('bluetooth') ? 'Added to Section 6' : 'click here to add it'}.
+                        </span>
+                        <span className="font-mono text-[11px] shrink-0 text-[#D580FF]">
+                          {selectedExtInterfaces.includes('bluetooth') ? '✓ ON' : '+ ADD BT'}
+                        </span>
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -582,7 +842,7 @@ export default function App() {
                         Optional · Strictly Separated From Pure Core
                       </div>
                       <h2 className="text-base font-bold text-[#67E8F9]">
-                        3. Ecosystem Protocols (<span className="font-mono text-[#22D3EE]">ecosystem/</span>)
+                        5. Ecosystem Protocols (<span className="font-mono text-[#22D3EE]">ecosystem/</span>)
                       </h2>
                       <p className="text-xs text-[#8CE2F4] mt-1">
                         Build as separate layers <em>on top</em> of pure RNS core—never inside core modules.
@@ -626,14 +886,14 @@ export default function App() {
                         Optional · Strictly Separated From Pure Core
                       </div>
                       <h2 className="text-base font-bold text-[#67E8F9]">
-                        4. Extended Interfaces (<span className="font-mono text-[#22D3EE]">ext-interfaces/</span>)
+                        6. Extended Interfaces (<span className="font-mono text-[#22D3EE]">ext-interfaces/</span>)
                       </h2>
                       <p className="text-xs text-[#8CE2F4] mt-1">
-                        MeshChatX, Columba BLE, and RatSpeak BLE (each page marks FOLLOWS vs BREAKS).
+                        RatSpeak BLE Peer (single BT standard, listed first), MeshChatX, Reticulum-Go, and Discussion #1002 — each page marks FOLLOWS vs BREAKS.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {EXT_INTERFACE_CHOICES.map((ext) => {
+                      {orderedExtInterfaces.map((ext) => {
                         const checked = selectedExtInterfaces.includes(ext.id);
                         return (
                           <label
