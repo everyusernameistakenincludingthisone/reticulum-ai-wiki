@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebTransport (HTTP/3) Interface — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./quic.html">&larr; QUIC</a>
+        <a href="./dns-rendezvous.html">Next: DNS Rendezvous &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / webtransport.html · Upstream: Reticulum-Go webtransport.go (Separated from Core)</p>
+    <h1>WebTransport (HTTP/3) Interface</h1>
+    <p class="lead">
+      Tunnels Reticulum packets over HTTP/3 WebTransport (<span class="mono">https://host:port/rns</span>), combining browser compatibility with unreliable low-latency QUIC datagrams and reliable HDLC-framed streams.
+    </p>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Reticulum-Go WebTransport Spec</span>
+      Supports <span class="mono">datagram</span> (default), <span class="mono">stream</span>, and <span class="mono">dual</span> modes over HTTP/3 with ECDSA P-256 SPKI SHA-256 certificate pinning so browsers and native nodes share one endpoint.
+    </div>
+
+    <h2>1. Transport Modes &amp; Constants</h2>
+    <table>
+      <thead>
+        <tr><th>Constant / Option</th><th>Exact Value</th><th>Behavior</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Default Port &amp; Path</td><td>Port <span class="mono">4433/udp</span>, path <span class="mono">/rns</span></td><td>URL form: <span class="mono">https://&lt;host&gt;:&lt;port&gt;/rns</span>.</td></tr>
+        <tr><td><span class="mono">transport_mode</span></td><td><span class="mono">datagram</span> (default) | <span class="mono">stream</span> | <span class="mono">dual</span></td><td><span class="mono">datagram</span> = 1 raw RNS packet per HTTP/3 datagram; <span class="mono">stream</span> = HDLC over bidi stream; <span class="mono">dual</span> = accepts both &amp; selects per send.</td></tr>
+        <tr><td><span class="mono">wtDialTimeout</span></td><td><span class="mono">10 s</span></td><td>HTTP/3 WebTransport session dial deadline.</td></tr>
+        <tr><td><span class="mono">wtHandshakeTimeout</span></td><td><span class="mono">10 s</span></td><td>TLS 1.3 handshake idle timeout.</td></tr>
+        <tr><td><span class="mono">wtIdleTimeout</span></td><td><span class="mono">60 s</span></td><td>Session idle teardown timeout.</td></tr>
+        <tr><td><span class="mono">MaxIncomingStreams</span></td><td><span class="mono">16</span></td><td>Concurrent bidirectional streams accepted from remote peer.</td></tr>
+        <tr><td><span class="mono">DefaultMTU</span></td><td><span class="mono">1064 B</span></td><td>Base MTU (tx HDLC buffer <span class="mono">DefaultMTU * 2 + 4</span>).</td></tr>
+        <tr><td>Peer Auth</td><td>ECDSA P-256 + SPKI SHA-256</td><td>Identical <span class="mono">peer_key</span> pin verification helper as <a href="./quic.html">QUIC</a> (browser <span class="mono">serverCertificateHashes</span> compatible).</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-cyan">
+      <span class="box-title">Why Separate from QUIC?</span>
+      Raw <a href="./quic.html">QUIC</a> (<span class="mono">ALPN "rns"</span>) cannot be opened from standard web browsers. WebTransport wraps QUIC inside HTTP/3 CONNECT so browser clients can pass a 32-byte SHA-256 certificate hash and connect directly with zero CA certificates.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./quic.html">&larr; QUIC</a>
+      <a href="./dns-rendezvous.html">Next: DNS Rendezvous &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

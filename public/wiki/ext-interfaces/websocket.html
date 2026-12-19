@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebSocket Interface — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./satellite.html">&larr; Satellite</a>
+        <a href="./https.html">Next: HTTPS &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / websocket.html · Upstream: Reticulum-Go websocket_native.go (Separated from Core)</p>
+    <h1>WebSocket Interface (RFC 6455 Binary Framing)</h1>
+    <p class="lead">
+      Carries raw Reticulum packets over standard HTTP/HTTPS WebSocket connections (<span class="mono">ws://</span> or <span class="mono">wss://</span>) so nodes behind strict corporate firewalls, web proxies, or browser runtimes can join a mesh seamlessly.
+    </p>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Reticulum-Go WebSocket Standard</span>
+      Follows RFC 6455 binary framing with <strong>1 binary WebSocket frame = 1 raw RNS packet</strong> (no extra HDLC wrapper needed because WebSocket frames are already message-delimited).
+    </div>
+
+    <h2>1. Handshake &amp; Framing Constants</h2>
+    <table>
+      <thead>
+        <tr><th>Constant</th><th>Value</th><th>Exact Wire Rule</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">WSVersion</span></td><td><span class="mono">"13"</span></td><td>RFC 6455 Upgrade handshake with GUID <span class="mono">258EAFA5-E914-47DA-95CA-C5AB0DC85B11</span>.</td></tr>
+        <tr><td><span class="mono">WSHTTPPort / WSHTTPSPort</span></td><td><span class="mono">80 / 443</span></td><td>Default ports for <span class="mono">ws://</span> and <span class="mono">wss://</span> URLs.</td></tr>
+        <tr><td><span class="mono">WSConnectTimeout</span></td><td><span class="mono">10 s</span></td><td>TCP dial and HTTP Upgrade deadline.</td></tr>
+        <tr><td><span class="mono">WSReconnectDelay / MaxBackoff</span></td><td><span class="mono">2 s / 5 min</span></td><td>Exponential reconnect backoff after disconnect.</td></tr>
+        <tr><td><span class="mono">WSMTU / WSBitrate</span></td><td><span class="mono">1064 B / 10 Mbps</span></td><td>Default reported MTU and nominal bitrate.</td></tr>
+        <tr><td><span class="mono">WSOpcodeBinary</span></td><td><span class="mono">0x02</span></td><td>Outbound/inbound RNS packets (FIN bit <span class="mono">0x80</span> set; client frames masked with 4B CSPRNG key).</td></tr>
+        <tr><td>Control Opcodes</td><td><span class="mono">0x08 / 0x09 / 0x0A</span></td><td><span class="mono">Close (0x08)</span>, <span class="mono">Ping (0x09)</span> &rarr; reply <span class="mono">Pong (0x0A)</span> with identical payload.</td></tr>
+        <tr><td><span class="mono">MaxWSControlPayload</span></td><td><span class="mono">4,096 B</span></td><td>Defense-in-depth cap on ping/pong/close payload bytes.</td></tr>
+        <tr><td><span class="mono">wsMaxFragments</span></td><td><span class="mono">64</span></td><td>Max continuation (<span class="mono">0x00</span>) frames per message; reject <span class="mono">Text (0x01)</span> frames.</td></tr>
+        <tr><td><span class="mono">WSMaxPayload16Bit / Queue</span></td><td><span class="mono">65,536 B / 256</span></td><td>16-bit extended length marker <span class="mono">126</span>, 64-bit <span class="mono">127</span>; outbound queue cap <span class="mono">256</span> packets.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Frame Validation &amp; IFAC</h2>
+    <ul>
+      <li>Apply <span class="mono">ApplyIFACOutbound</span> before wrapping in a <span class="mono">WSOpcodeBinary (0x02)</span> frame; strip/validate IFAC on receipt before passing to Transport.</li>
+      <li>Validate <span class="mono">Upgrade: websocket</span> (case-insensitive) and exact SHA-1 <span class="mono">Sec-WebSocket-Accept</span> digest during handshake.</li>
+      <li>Client-to-server frames MUST set the mask bit (<span class="mono">0x80</span>) and XOR payload with a 4-byte random key; server-to-client frames are unmasked.</li>
+    </ul>
+
+    <div class="footer-nav">
+      <a href="./satellite.html">&larr; Satellite Interface</a>
+      <a href="./https.html">Next: HTTPS Long-Poll &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

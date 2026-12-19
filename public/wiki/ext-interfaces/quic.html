@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QUIC Interface — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./https.html">&larr; HTTPS</a>
+        <a href="./webtransport.html">Next: WebTransport &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / quic.html · Upstream: Reticulum-Go quic.go + quic_tls.go (Separated from Core)</p>
+    <h1>QUIC Interface (UDP + TLS 1.3 Stream)</h1>
+    <p class="lead">
+      Carries HDLC-framed Reticulum packets over a single bidirectional QUIC stream (UDP + built-in TLS 1.3). Avoids TCP head-of-line blocking, survives NAT migrations better than raw TCP, and uses zero-CA ECDSA P-256 certificate pinning.
+    </p>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Reticulum-Go QUIC Wire Standard</span>
+      Standardizes ALPN <span class="mono">"rns"</span>, port <span class="mono">4242</span>, HDLC framing over 1 bidirectional stream, and SHA-256 SPKI <span class="mono">peer_key</span> pinning so Go, Rust (<span class="mono">resilum-core</span>), and Python nodes can interoperate cleanly.
+    </div>
+
+    <h2>1. Transport &amp; TLS Constants</h2>
+    <table>
+      <thead>
+        <tr><th>Constant</th><th>Exact Value</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">quicALPN</span></td><td><span class="mono">"rns"</span></td><td>Mandatory TLS 1.3 ALPN negotiation token.</td></tr>
+        <tr><td>Default Port</td><td><span class="mono">4242/udp</span></td><td>Standard QUIC listen/target port.</td></tr>
+        <tr><td>Framing</td><td>HDLC (<span class="mono">0x7E</span> / <span class="mono">0x7D</span>)</td><td>Identical to <a href="../interfaces/tcp.html">TCPInterface</a> HDLC toggle decoder over 1 bidirectional stream.</td></tr>
+        <tr><td><span class="mono">DefaultMTU</span></td><td><span class="mono">1064 B</span></td><td>Base RNS MTU (tx buffer pre-allocated to <span class="mono">DefaultMTU * 2 + 4</span>).</td></tr>
+        <tr><td><span class="mono">quicDialTimeout</span></td><td><span class="mono">10 s</span></td><td>Connection establishment deadline.</td></tr>
+        <tr><td><span class="mono">quicHandshakeTimeout</span></td><td><span class="mono">10 s</span></td><td>TLS 1.3 handshake idle deadline.</td></tr>
+        <tr><td><span class="mono">quicIdleTimeout</span></td><td><span class="mono">60 s</span></td><td>Maximum quiet period before teardown.</td></tr>
+        <tr><td><span class="mono">KeepAlivePeriod</span></td><td><span class="mono">15 s</span></td><td>Automatic QUIC PING interval keeping NAT mappings alive.</td></tr>
+        <tr><td><span class="mono">MaxIncomingStreams</span></td><td><span class="mono">4</span></td><td>Caps peer-opened streams per connection.</td></tr>
+        <tr><td>Peer Auth</td><td>ECDSA P-256 + SPKI SHA-256</td><td>Constant-time check of 32B <span class="mono">peer_key</span> pin OR required <span class="mono">IFAC</span> (reject server startup with neither!).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Security &amp; Certificate Rules</h2>
+    <ul>
+      <li>Set <span class="mono">InsecureSkipVerify: true</span> <em>only</em> when paired with custom <span class="mono">verifyPeerKeyPin(rawCerts, pin)</span> or IFAC network authentication (mesh model uses keys, not public CAs).</li>
+      <li>Write generated PEM private keys with mode <span class="mono">0600</span>.</li>
+      <li>Apply <span class="mono">ApplyIFACOutbound</span> before HDLC encoding on the stream.</li>
+    </ul>
+
+    <div class="footer-nav">
+      <a href="./https.html">&larr; HTTPS Long-Poll</a>
+      <a href="./webtransport.html">Next: WebTransport &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

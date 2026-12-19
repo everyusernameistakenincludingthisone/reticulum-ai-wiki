@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RNS-Filesync — Decentralized File Sync Protocol (MeshChatX / Quad4-Software)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./retibbs.html">&larr; RetiBBS</a>
+        <a href="./telemetry-maps.html">Next: Telemetry &amp; Maps &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / rns-filesync.html · Upstream: Quad4-Software/RNS-Filesync (bundled in MeshChatX v5.0.0)</p>
+    <h1>RNS-Filesync — Decentralized Directory Sync</h1>
+    <p class="lead">
+      Imagine keeping a shared folder in sync between friends’ laptops, Raspberry Pis, or phones over LoRa, Wi-Fi, or internet bridges—with zero cloud servers like Dropbox or Google Drive. When one tiny line inside a big file changes, RNS-Filesync slices it into 4 KB blocks and only ships the changed pieces over an encrypted Reticulum Link!
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      <span class="mono">rns_filesync</span> is an <strong>ecosystem tool/protocol</strong> bundled by MeshChatX (and available as a Sideband plugin), built strictly <em>on top</em> of core RNS <a href="../core/destination.html">Destination</a>, <a href="../core/link.html">Link</a>, <a href="../core/packet.html">Packet</a>, and <a href="../core/resource.html">Resource</a>. It is <strong>not</strong> part of pure Reticulum (<span class="mono">markqvist/Reticulum v1.6.2</span>) and does not replace <span class="mono">rncp</span> (one-shot file copy).
+    </div>
+
+    <h2>1. Destination, Constants &amp; Timing</h2>
+    <table>
+      <thead>
+        <tr><th>Constant</th><th>Exact Value</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">APP_NAME / ASPECT</span></td><td><span class="mono">rns_filesync.filesync</span></td><td><span class="mono">SINGLE</span> Reticulum destination name for FileSync peers.</td></tr>
+        <tr><td><span class="mono">BLOCK_SIZE</span></td><td><span class="mono">4,096</span> bytes (4 KB)</td><td>Block granularity for delta-sync SHA-256 comparison.</td></tr>
+        <tr><td><span class="mono">HASH_CHUNK_SIZE</span></td><td><span class="mono">65,536</span> bytes (64 KB)</td><td>Disk read buffer size when hashing complete files.</td></tr>
+        <tr><td><span class="mono">SCAN_INTERVAL</span></td><td><span class="mono">5.0 s</span></td><td>Periodic local directory change scan cadence.</td></tr>
+        <tr><td><span class="mono">ANNOUNCE_INTERVAL_DEFAULT</span></td><td><span class="mono">300 s</span> (5 min)</td><td>Default announce interval for FileSync destination.</td></tr>
+        <tr><td><span class="mono">PATH_TIMEOUT_DEFAULT</span></td><td><span class="mono">30.0 s</span></td><td>Timeout waiting for Reticulum path lookup to peer.</td></tr>
+        <tr><td><span class="mono">LINK_TIMEOUT_DEFAULT</span></td><td><span class="mono">15.0 s</span></td><td>Timeout establishing encrypted RNS Link to peer.</td></tr>
+        <tr><td><span class="mono">RECONNECT_BASE / MAX</span></td><td><span class="mono">5.0 s</span> / <span class="mono">60.0 s</span></td><td>Exponential backoff range for disconnected peers.</td></tr>
+        <tr><td><span class="mono">HASH_DB_NAME</span></td><td><span class="mono">.rns-filesync.db</span></td><td>Local inventory cache stored inside sync root (never sync this file!).</td></tr>
+        <tr><td><span class="mono">EMPTY_FILE_SHA256</span></td><td><span class="mono">e3b0c44298fc1c14...b855</span></td><td>Standard empty-byte SHA-256 hex digest (64 hex chars).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Exact Control-Plane Messages (MessagePack over Link <span class="mono">Packet</span>)</h2>
+    <p>Every control message is a MessagePack dictionary containing a required string key <span class="mono">"type"</span>, sent directly inside <span class="mono">RNS.Packet(link, msgpack_bytes)</span>:</p>
+    <table>
+      <thead>
+        <tr><th><span class="mono">type</span> Value</th><th>Exact Dictionary Keys</th><th>Role</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">file_list_request</span></td>
+          <td><span class="mono">type</span>, <span class="mono">browser</span> (bool)</td>
+          <td>Asks peer to return its file inventory (<span class="mono">browser=true</span> = browse-only query without mutating local folder).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">file_list</span></td>
+          <td><span class="mono">type</span>, <span class="mono">files</span> (map <span class="mono">relpath &rarr; {hash, size, mtime}</span>), <span class="mono">browser</span> (bool)</td>
+          <td>Full directory snapshot used by receiver to decide <span class="mono">skip</span> / <span class="mono">request_full</span> / <span class="mono">request_delta</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">file_request</span></td>
+          <td><span class="mono">type</span>, <span class="mono">path</span> (str)</td>
+          <td>Requests a full file transfer via RNS <span class="mono">Resource</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">delta_request</span></td>
+          <td><span class="mono">type</span>, <span class="mono">path</span> (str), <span class="mono">local_blocks</span> (list[str] SHA-256 hex per 4 KB block)</td>
+          <td>Requests only the 4 KB blocks whose hashes are missing from <span class="mono">local_blocks</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">empty_file</span></td>
+          <td><span class="mono">type</span>, <span class="mono">path</span> (str), <span class="mono">hash</span> (str | null)</td>
+          <td>Creates/truncates a zero-byte file without wasting a Resource transfer.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">file_update</span></td>
+          <td><span class="mono">type</span>, <span class="mono">path</span> (str), <span class="mono">info</span> (dict)</td>
+          <td>Broadcasts a single changed/added file entry incrementally after scan.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">file_deletion</span></td>
+          <td><span class="mono">type</span>, <span class="mono">path</span> (str)</td>
+          <td>Requests deletion of <span class="mono">path</span> (requires <span class="mono">delete</span> permission!).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Sync Decision &amp; RNS <span class="mono">Resource</span> Data Plane</h2>
+    <ul>
+      <li><strong>Decision Rule:</strong> For each peer entry: if local entry missing &rarr; <span class="mono">request_full</span>; if <span class="mono">local.hash == peer.hash</span> &rarr; <span class="mono">skip</span>; if <span class="mono">local.size &gt; 0</span> &rarr; <span class="mono">request_delta</span>; else <span class="mono">request_full</span>.</li>
+      <li><strong>Full Transfer Fallback:</strong> When answering <span class="mono">delta_request</span>, if <em>every</em> block differs (<span class="mono">len(blocks_to_send) == len(local_blocks)</span>), automatically switch to a full <span class="mono">file_request</span> transfer!</li>
+      <li><strong>Full Transfer <span class="mono">Resource</span>:</strong> Open file stream with <span class="mono">auto_compress=True</span> and attach metadata dict (UTF-8 encoded <span class="mono">filepath</span>, <span class="mono">hash</span>, plus optional mode/size).</li>
+      <li><strong>Delta Transfer <span class="mono">Resource</span>:</strong> Concatenate raw bytes of each differing 4 KB block in ascending <span class="mono">block_num</span> order into a temp payload. Attach exact metadata:
+        <ul>
+          <li><span class="mono">"filepath"</span>: UTF-8 normalized relative path bytes</li>
+          <li><span class="mono">"hash"</span>: UTF-8 expected full-file SHA-256 hex digest bytes</li>
+          <li><span class="mono">"mode"</span>: <span class="mono">"delta"</span></li>
+          <li><span class="mono">"blocks"</span>: list of integer block indices in exact payload order</li>
+          <li><span class="mono">"size"</span>: expected final truncated file size in bytes</li>
+        </ul>
+      </li>
+      <li><strong>Atomic Commit &amp; Verify:</strong> Seek and write each 4 KB slice at <span class="mono">block_num * 4096</span>, truncate to <span class="mono">expected_size</span> (for full transfers, write temp file + atomic rename). Compute full SHA-256; if hash mismatches <span class="mono">expected_hash</span>, <strong>delete the uncommitted/corrupt file immediately</strong> and raise error.</li>
+    </ul>
+
+    <h2>4. <span class="mono">rngit</span>-Style ACL Permissions &amp; Path Jail</h2>
+    <table>
+      <thead>
+        <tr><th>Rule Token</th><th>Expanded Permissions</th><th>Notes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">r</span> / <span class="mono">read</span></td><td><span class="mono">read</span></td><td>Allows <span class="mono">file_list_request</span>, <span class="mono">file_request</span>, <span class="mono">delta_request</span>.</td></tr>
+        <tr><td><span class="mono">w</span> / <span class="mono">write</span></td><td><span class="mono">write</span></td><td>Allows pushing <span class="mono">file_update</span>, <span class="mono">empty_file</span>, inbound file syncs.</td></tr>
+        <tr><td><span class="mono">d</span> / <span class="mono">delete</span></td><td><span class="mono">delete</span></td><td>Allows <span class="mono">file_deletion</span>.</td></tr>
+        <tr><td><span class="mono">rw</span> / <span class="mono">rwd</span> / <span class="mono">adm</span></td><td>Combinations of r/w/d</td><td><span class="mono">adm</span>/<span class="mono">admin</span> grants full r/w/d control.</td></tr>
+        <tr><td>Target Aliases</td><td><span class="mono">all</span> (<span class="mono">a, everyone, *</span>), <span class="mono">none</span> (<span class="mono">n, nobody</span>)</td><td>Normalize identity hashes lowercase without colons; maintain explicit blocklist checked before grants.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Security &amp; Path-Jail Rules</span>
+      <ul>
+        <li><strong>Deny-by-Default ACL:</strong> When any ACL entry exists, reject every unidentified Link or unlisted identity hash.</li>
+        <li><strong>Strict Path Jail:</strong> Reject absolute paths, <span class="mono">..</span> traversal segments, null bytes, symlinks escaping <span class="mono">realpath(sync_directory)</span>, and attempts to read/write <span class="mono">.rns-filesync.db</span> or temp files.</li>
+        <li><strong>Validate Delta Bounds:</strong> Reject negative or out-of-range block numbers, boolean values disguised as ints, and oversized <span class="mono">expected_size</span> before seeking/truncating!</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./retibbs.html">&larr; Prev: RetiBBS</a>
+      <a href="./telemetry-maps.html">Next: Telemetry &amp; Maps &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

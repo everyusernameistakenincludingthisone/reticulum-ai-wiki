@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LXST v0.6.0 — Lightweight Extensible Signal Transport</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./lxmf.html">&larr; LXMF</a>
+        <a href="./radio.html">Next: Radio &amp; Broadcast &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / lxst.html · Upstream: markqvist/LXST v0.6.0 (Separated from Core)</p>
+    <h1>LXST — Lightweight Extensible Signal Transport (v0.6.0)</h1>
+    <p class="lead">
+      LXMF is like mailing letters that can take seconds or hours to arrive. LXST is like picking up a live encrypted phone or walkie-talkie! It chops real-time voice or sensor waves into tiny compressed pieces, tags each piece with a single codec byte, and streams them straight over a Reticulum Link with forward secrecy and almost zero delay.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      LXST (<span class="mono">markqvist/LXST v0.6.0</span>) is a separate real-time streaming protocol layered on top of RNS <span class="mono">Link</span> packets (<span class="mono">create_receipt=False</span> for minimum airtime overhead!). It does not modify Reticulum packet headers.
+    </div>
+
+    <h2>1. Wire Envelope (<span class="mono">LXST/Network.py</span>)</h2>
+    <p>Every LXST packet sent over an active RNS <span class="mono">Link</span> (or <span class="mono">Destination</span>) is a single MessagePack map with integer keys:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Map Key</th>
+          <th>Constant</th>
+          <th>Payload Type &amp; Format</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">0x00</span></td>
+          <td><span class="mono">FIELD_SIGNALLING</span></td>
+          <td>List of signalling event codes/values (single value is auto-wrapped into a 1-element list on send).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x01</span></td>
+          <td><span class="mono">FIELD_FRAMES</span></td>
+          <td>Single encoded frame <span class="mono">bytes</span> (or list of frame <span class="mono">bytes</span> on receive). First byte of every frame identifies the codec!</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Send packets with <span class="mono">create_receipt=False</span> — real-time voice never waits for delivery proofs.</p>
+
+    <h2>2. Codec Header Bytes (<span class="mono">LXST/Codecs/__init__.py</span>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Byte 0</th>
+          <th>Codec</th>
+          <th>Inner Format</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">Raw</span></td><td>Uncompressed float samples (up to 32 channels). Bitdepth tags: <span class="mono">0x00 float16</span>, <span class="mono">0x01 float32</span>, <span class="mono">0x02 float64</span>, <span class="mono">0x03 float128</span>.</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">Opus</span></td><td>Opus-encoded voice/audio frame. See Opus profiles below.</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">Codec2</span></td><td>Byte 1 is the Codec2 mode header (<span class="mono">0x00..0x06</span>), followed immediately by packed Codec2 bitstream bytes (8 kHz mono int16, <span class="mono">FRAME_QUANTA_MS = 40ms</span>).</td></tr>
+        <tr><td><span class="mono">0xFF</span></td><td><span class="mono">Null</span></td><td>Silent/uninitialized placeholder codec.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Codec2 Mode Header Table (<span class="mono">LXST/Codecs/Codec2.py</span>)</h3>
+    <table>
+      <thead>
+        <tr><th>Mode Byte</th><th>Constant</th><th>Bitrate</th><th>Sample Rate</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">CODEC2_700C</span></td><td>700 bps</td><td>8,000 Hz mono</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">CODEC2_1200</span></td><td>1,200 bps</td><td>8,000 Hz mono</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">CODEC2_1300</span></td><td>1,300 bps</td><td>8,000 Hz mono</td></tr>
+        <tr><td><span class="mono">0x03</span></td><td><span class="mono">CODEC2_1400</span></td><td>1,400 bps</td><td>8,000 Hz mono</td></tr>
+        <tr><td><span class="mono">0x04</span></td><td><span class="mono">CODEC2_1600</span></td><td>1,600 bps</td><td>8,000 Hz mono</td></tr>
+        <tr><td><span class="mono">0x05</span></td><td><span class="mono">CODEC2_2400</span></td><td>2,400 bps</td><td>8,000 Hz mono (default)</td></tr>
+        <tr><td><span class="mono">0x06</span></td><td><span class="mono">CODEC2_3200</span></td><td>3,200 bps</td><td>8,000 Hz mono</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Opus Profile Table (<span class="mono">LXST/Codecs/Opus.py</span>)</h3>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Profile</th><th>Channels</th><th>Sample Rate</th><th>App Mode</th><th>Bitrate Ceiling</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">PROFILE_VOICE_LOW</span></td><td>1</td><td>8,000 Hz</td><td>voip</td><td>6,000 bps</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">PROFILE_VOICE_MEDIUM</span></td><td>1</td><td>24,000 Hz</td><td>voip</td><td>8,000 bps</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">PROFILE_VOICE_HIGH</span></td><td>1</td><td>48,000 Hz</td><td>voip</td><td>16,000 bps</td></tr>
+        <tr><td><span class="mono">0x03</span></td><td><span class="mono">PROFILE_VOICE_MAX</span></td><td>2</td><td>48,000 Hz</td><td>voip</td><td>32,000 bps</td></tr>
+        <tr><td><span class="mono">0x04</span></td><td><span class="mono">PROFILE_AUDIO_MIN</span></td><td>1</td><td>8,000 Hz</td><td>audio</td><td>8,000 bps</td></tr>
+        <tr><td><span class="mono">0x05</span></td><td><span class="mono">PROFILE_AUDIO_LOW</span></td><td>1</td><td>12,000 Hz</td><td>audio</td><td>14,000 bps</td></tr>
+        <tr><td><span class="mono">0x06</span></td><td><span class="mono">PROFILE_AUDIO_MEDIUM</span></td><td>2</td><td>24,000 Hz</td><td>audio</td><td>28,000 bps</td></tr>
+        <tr><td><span class="mono">0x07</span></td><td><span class="mono">PROFILE_AUDIO_HIGH</span></td><td>2</td><td>48,000 Hz</td><td>audio</td><td>56,000 bps</td></tr>
+        <tr><td><span class="mono">0x08</span></td><td><span class="mono">PROFILE_AUDIO_MAX</span></td><td>2</td><td>48,000 Hz</td><td>audio</td><td>128,000 bps</td></tr>
+      </tbody>
+    </table>
+    <p>Max encoded bytes per frame formula: <span class="mono">ceil((bitrate_ceiling / 8) * (frame_duration_ms / 1000))</span>. Samples are normalized <span class="mono">int16 / 32767.0</span>.</p>
+
+    <h2>3. Telephony Service (<span class="mono">lxst.telephony</span>)</h2>
+    <p>Destination: <span class="mono">SINGLE</span>, app <span class="mono">"lxst"</span>, aspect <span class="mono">"telephony"</span>. Calls open a direct RNS <span class="mono">Link</span> and identify caller identity.</p>
+
+    <h3>Telephony Profiles &amp; Modes</h3>
+    <table>
+      <thead>
+        <tr><th>Code</th><th>Profile</th><th>Codec</th><th>Frame Time</th><th>Jitter Buffer</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x10</span></td><td><span class="mono">BANDWIDTH_ULTRA_LOW</span> (ULBW)</td><td>Codec2 700C</td><td>400 ms</td><td>2 frames</td></tr>
+        <tr><td><span class="mono">0x20</span></td><td><span class="mono">BANDWIDTH_VERY_LOW</span> (VLBW)</td><td>Codec2 1200</td><td>320 ms</td><td>2 frames</td></tr>
+        <tr><td><span class="mono">0x30</span></td><td><span class="mono">BANDWIDTH_LOW</span> (LBW)</td><td>Opus Voice Low / Codec2 2400*</td><td>200 ms</td><td>2 frames</td></tr>
+        <tr><td><span class="mono">0x40</span></td><td><span class="mono">QUALITY_MEDIUM</span> (MQ, default)</td><td>Opus Voice Medium</td><td>60 ms</td><td>5 frames</td></tr>
+        <tr><td><span class="mono">0x50</span></td><td><span class="mono">QUALITY_HIGH</span> (HQ)</td><td>Opus Voice High</td><td>60 ms</td><td>5 frames</td></tr>
+        <tr><td><span class="mono">0x60</span></td><td><span class="mono">QUALITY_MAX</span> (SHQ)</td><td>Opus Voice Max</td><td>60 ms</td><td>5 frames</td></tr>
+        <tr><td><span class="mono">0x70</span></td><td><span class="mono">LATENCY_LOW</span> (LL)</td><td>Opus Voice Medium</td><td>20 ms</td><td>3 frames</td></tr>
+        <tr><td><span class="mono">0x80</span></td><td><span class="mono">LATENCY_ULTRA_LOW</span> (ULL)</td><td>Opus Voice Medium</td><td>10 ms</td><td>2 frames</td></tr>
+      </tbody>
+    </table>
+    <p>Duplex modes: <span class="mono">MODE_FULL_DUPLEX = 0x01</span> (default, FDX), <span class="mono">MODE_HALF_DUPLEX = 0x02</span> (HDX / push-to-talk). Dynamic switching is signalled in-band via <span class="mono">PREFERRED_MODE</span> / <span class="mono">PREFERRED_PROFILE</span>.</p>
+
+    <h3>Signalling Codes &amp; Call Timers</h3>
+    <table>
+      <thead>
+        <tr><th>Code</th><th>Constant</th><th>State / Action</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">STATUS_BUSY</span></td><td>Callee already on a call; play busy tone (4.25s) and tear down.</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">STATUS_REJECTED</span></td><td>Call declined or blocked by allow/blocklist.</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">STATUS_CALLING</span></td><td>Caller attempting Link setup (auto-status).</td></tr>
+        <tr><td><span class="mono">0x03</span></td><td><span class="mono">STATUS_AVAILABLE</span></td><td>Idle / ready for calls (auto-status).</td></tr>
+        <tr><td><span class="mono">0x04</span></td><td><span class="mono">STATUS_RINGING</span></td><td>Incoming call ringing (auto-status).</td></tr>
+        <tr><td><span class="mono">0x05</span></td><td><span class="mono">STATUS_CONNECTING</span></td><td>Answer accepted, syncing audio pipeline (auto-status).</td></tr>
+        <tr><td><span class="mono">0x06</span></td><td><span class="mono">STATUS_ESTABLISHED</span></td><td>Live bidirectional audio active (auto-status).</td></tr>
+        <tr><td><span class="mono">0xF0</span></td><td><span class="mono">PREFERRED_MODE</span></td><td>Request FDX/HDX switch.</td></tr>
+        <tr><td><span class="mono">0xFF</span></td><td><span class="mono">PREFERRED_PROFILE</span></td><td>Request bitrate/codec profile switch.</td></tr>
+      </tbody>
+    </table>
+    <p>Timers: <span class="mono">RING_TIME = 60s</span>, <span class="mono">WAIT_TIME = 70s</span>, <span class="mono">CONNECT_TIME = 5s</span>, <span class="mono">JOB_INTERVAL = 5s</span>, dial tone <span class="mono">382 Hz</span> (3.14159 ms ease). Source auto-reinit threshold: <span class="mono">1.5s</span>.</p>
+
+    <div class="box-good">
+      <span class="box-title">Always Do</span>
+      <ul>
+        <li>Support dynamic mid-stream codec switching: inspect <span class="mono">frame[0]</span> on every incoming frame and re-initialize the decoder automatically if the remote peer switched codec.</li>
+        <li>Apply the voice DSP chain (<span class="mono">BandPass &rarr; AGC &rarr; EchoSuppressor</span>) only before encoding in FDX calls; disable echo suppression in HDX push-to-talk if hardware handles switching.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./lxmf.html">&larr; LXMF</a>
+      <a href="./radio.html">Next: Radio &amp; Broadcast &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

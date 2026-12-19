@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iodine DNS Tunnel Preset — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./dns-rendezvous.html">&larr; DNS Rendezvous</a>
+        <a href="./vsock.html">Next: AF_VSOCK &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / iodine-dns.html · Upstream: Reticulum Discussion #1002 (Separated from Core)</p>
+    <h1>Iodine DNS Tunnel Preset (<span class="mono">UDPInterface</span> over <span class="mono">dns0</span>)</h1>
+    <p class="lead">
+      Carries Reticulum packets through restrictive captive portals or firewalls that only permit DNS queries by running a standard <a href="../interfaces/udp.html">UDPInterface</a> on top of an <span class="mono">iodine</span> IP-over-DNS virtual TUN device (<span class="mono">dns0</span>).
+    </p>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Standard UDPInterface (Zero New Wire Format)</span>
+      No custom framing or fork required! Standard Python, Rust, and Go <span class="mono">UDPInterface</span> implementations interoperate identically across the <span class="mono">dns0</span> tunnel interface.
+    </div>
+
+    <h2>1. Recommended Preset Parameters</h2>
+    <table>
+      <thead>
+        <tr><th>Parameter</th><th>Recommended Value</th><th>Reason</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>DNS Setup</td><td>NS delegation for <span class="mono">t.example.com</span> &rarr; public <span class="mono">iodined</span> server</td><td>Allows recursive resolvers to forward encoded payloads to your tunnel host.</td></tr>
+        <tr><td>Tunnel Interface</td><td><span class="mono">dns0</span> (server IP <span class="mono">10.0.0.1</span>)</td><td>Standard <span class="mono">iodined</span> point-to-point subnet.</td></tr>
+        <tr><td>RNS UDP Port</td><td><span class="mono">6969</span> (<span class="mono">10.0.0.1:6969</span>)</td><td>Community reference port from Reticulum discussion #1002.</td></tr>
+        <tr><td>Bitrate Cap</td><td><span class="mono">20,000 bps</span> (20 kbps)</td><td>Prevents announce floods from exhausting DNS query bandwidth; keep <span class="mono">announce_cap</span> conservative (2%).</td></tr>
+        <tr><td>MTU</td><td><span class="mono">500 B</span> (or <span class="mono">iodine</span> link MTU)</td><td>Minimizes multi-query IP fragmentation over DNS TXT/NULL records.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-warn">
+      <span class="box-title">When to Use</span>
+      Use strictly as a fallback when direct TCP/UDP/WebSocket/HTTPS are all blocked and DNS is the only outbound channel. Latency is high (hundreds of milliseconds to seconds), so avoid streaming voice (<a href="../ecosystem/lxst.html">LXST</a>) or large file sync over <span class="mono">dns0</span>.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./dns-rendezvous.html">&larr; DNS Rendezvous</a>
+      <a href="./vsock.html">Next: AF_VSOCK &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

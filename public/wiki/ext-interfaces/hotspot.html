@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hotspot Interface — Extended Interface Spec (MeshChatX v5.0.0)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./yggdrasil.html">&larr; Yggdrasil</a>
+        <a href="./wifi-join.html">Next: Wi-Fi Join &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / hotspot.html · Upstream: Quad4-Software/MeshChatX v5.0.0 (LocalLink.java)</p>
+    <h1>Hotspot Interface — Local-Only Wi-Fi AP (Extended Ecosystem)</h1>
+    <p class="lead">
+      When there is no router, no cell tower, and no internet, one phone can turn itself into a tiny private Wi-Fi bubble called a Local-Only Hotspot. Friends scan a QR code or tap NFC to join that bubble, and Reticulum immediately finds everyone inside over standard local Wi-Fi multicast.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      Hotspot creation is an <strong>OS transport helper</strong> from MeshChatX v5.0.0’s <span class="mono">android_locallink</span> module, completely outside pure RNS core (<span class="mono">markqvist/Reticulum v1.6.2</span>). Once the hotspot subnet is up, RNS runs unchanged <a href="../interfaces/auto.html">AutoInterface</a> or <a href="../interfaces/udp.html">UDPInterface</a> over that Wi-Fi interface.
+    </div>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Upstream (100% Compatible)</span>
+      This spec <strong>FOLLOWS</strong> MeshChatX v5.0.0 verbatim: Android <span class="mono">startLocalOnlyHotspot()</span>, standard <span class="mono">WIFI:</span> QR/NFC credential URI encoding, and unmodified RNS <span class="mono">AutoInterface</span> / <span class="mono">UDPInterface</span> over the resulting AP interface.
+    </div>
+
+    <h2>1. Platform API &amp; Permissions (Android API 26+)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Requirement</th>
+          <th>Exact Specification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Android API</td>
+          <td><span class="mono">WifiManager.startLocalOnlyHotspot(LocalOnlyHotspotCallback, Handler)</span> (API 26+).</td>
+        </tr>
+        <tr>
+          <td>Runtime Permissions</td>
+          <td>API 33+ (Android 13+): <span class="mono">NEARBY_WIFI_DEVICES</span>. API 26–32: <span class="mono">ACCESS_FINE_LOCATION</span> (and device location toggle enabled).</td>
+        </tr>
+        <tr>
+          <td>Reading Credentials (API 30+)</td>
+          <td><span class="mono">reservation.getSoftApConfiguration()</span> &rarr; <span class="mono">getSsid()</span>, <span class="mono">getPassphrase()</span>, <span class="mono">getSecurityType()</span>. Fallback security string when unknown: <span class="mono">WPA2_PSK</span>.</td>
+        </tr>
+        <tr>
+          <td>Reading Credentials (API 26–29)</td>
+          <td>Legacy <span class="mono">reservation.getWifiConfiguration()</span>; strip surrounding double quotes (<span class="mono">"..."</span>) from <span class="mono">SSID</span> and <span class="mono">preSharedKey</span>.</td>
+        </tr>
+        <tr>
+          <td>Start Timeout</td>
+          <td><span class="mono">15.0 seconds</span> in the host bridge (<span class="mono">android_locallink/__init__.py</span>). Cancel and clean up any late reservation if timeout fires.</td>
+        </tr>
+        <tr>
+          <td>Non-Android Platforms</td>
+          <td>On Linux use NetworkManager <span class="mono">nmcli device wifi hotspot</span> or <span class="mono">hostapd</span> + <span class="mono">dnsmasq</span> (no internet forwarding); emit the exact same <span class="mono">WIFI:</span> URI to peers.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Exact <span class="mono">WIFI:</span> Handoff URI Format</h2>
+    <p>Both QR codes and <a href="./nfc.html">NFC HCE</a> payloads carry the standard Wi-Fi configuration string validated by MeshChatX’s <span class="mono">locallinkUri.js</span>:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Format &amp; Constraints</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Full Format</td>
+          <td><span class="mono">WIFI:T:&lt;security&gt;;S:&lt;escaped_ssid&gt;;P:&lt;escaped_pass&gt;;H:&lt;true|false&gt;;;</span></td>
+        </tr>
+        <tr>
+          <td>Security Enum (<span class="mono">T</span>)</td>
+          <td>Exactly one of: <span class="mono">WPA</span>, <span class="mono">WPA2</span>, <span class="mono">WPA3</span>, <span class="mono">WEP</span>, <span class="mono">nopass</span>. Omit <span class="mono">P:</span> (or leave empty) when <span class="mono">T:nopass</span>.</td>
+        </tr>
+        <tr>
+          <td>Escaping Rules</td>
+          <td>Escape these 6 characters with a leading backslash <span class="mono">\</span> inside <span class="mono">S</span> and <span class="mono">P</span>: <span class="mono">\</span>, <span class="mono">;</span>, <span class="mono">,</span>, <span class="mono">"</span>, <span class="mono">'</span>, <span class="mono">:</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_SSID_LEN</span></td>
+          <td><strong>32</strong> characters (reject empty SSID or &gt; 32).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_PSK_LEN</span></td>
+          <td><strong>63</strong> characters (WPA2-PSK max).</td>
+        </tr>
+        <tr>
+          <td>Hidden Flag (<span class="mono">H</span>)</td>
+          <td>Optional boolean (<span class="mono">true</span> or <span class="mono">false</span>; MeshChatX defaults to <span class="mono">false</span> for Local-Only Hotspot).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Lifecycle &amp; RNS Binding State Machine</h2>
+    <ol>
+      <li><strong>Verify Permissions:</strong> Request <span class="mono">NEARBY_WIFI_DEVICES</span> (or <span class="mono">ACCESS_FINE_LOCATION</span> on API &lt; 33) and confirm Wi-Fi hardware is enabled.</li>
+      <li><strong>Start Reservation:</strong> Call <span class="mono">startLocalOnlyHotspot</span>; hold the <span class="mono">LocalOnlyHotspotReservation</span> reference for the entire session (GC or calling <span class="mono">reservation.close()</span> tears down the AP immediately).</li>
+      <li><strong>Extract AP Credentials:</strong> Read SSID, passphrase, and security type; encode into the <span class="mono">WIFI:</span> URI for QR display and/or register as the active <a href="./nfc.html">NFC HCE payload</a>.</li>
+      <li><strong>Bind RNS Interface:</strong> Run standard RNS <a href="../interfaces/auto.html">AutoInterface</a> (IPv6 link-local multicast ports <span class="mono">29716</span> / <span class="mono">42671</span>) over the hotspot AP interface (typically <span class="mono">ap0</span> / <span class="mono">wlan0</span>). If a device kernel blocks IPv6 multicast on the AP interface, fall back to <a href="../interfaces/udp.html">UDPInterface</a> broadcast or <a href="../interfaces/tcp.html">TCPServerInterface</a> listening on the AP gateway IP (commonly <span class="mono">192.168.43.1</span>).</li>
+      <li><strong>Stop Cleanly:</strong> Call <span class="mono">reservation.close()</span>, clear the NFC payload buffer, and notify RNS to mark the temporary interface offline.</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Common Pitfalls &amp; Failure Modes</span>
+      <ul>
+        <li><strong>Cannot coexist with Wi-Fi Direct / STA on some radios:</strong> Handle <span class="mono">ERROR_INCOMPATIBLE_MODE</span> and <span class="mono">ERROR_TETHERING_DISALLOWED</span> gracefully by reporting the exact reason to the user without crashing the RNS daemon.</li>
+        <li><strong>Local-Only = No Internet:</strong> Do NOT expect DNS, NAT, or internet access over a Local-Only Hotspot. Joining clients must use <span class="mono">removeCapability(NET_CAPABILITY_INTERNET)</span> (see <a href="./wifi-join.html">wifi-join.html</a>).</li>
+        <li><strong>No Identity Leaks:</strong> The hotspot QR/NFC payload only shares temporary Wi-Fi credentials—never put private RNS Identity keys or static user names inside the SSID or passphrase.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./yggdrasil.html">&larr; Prev: Yggdrasil</a>
+      <a href="./wifi-join.html">Next: Wi-Fi Join &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

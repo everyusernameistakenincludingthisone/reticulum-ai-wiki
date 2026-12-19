@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reticulum Radio &amp; Broadcast — Ecosystem Guide</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./lxst.html">&larr; LXST</a>
+        <a href="./rrc.html">Next: RRC Relay Chat &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / radio.html · Composition of LXST v0.6.0 + RNode Hardware (Separated from Core)</p>
+    <h1>Reticulum Radio, PTT &amp; Broadcast</h1>
+    <p class="lead">
+      Want a digital walkie-talkie or neighborhood radio station with zero cell towers? Reticulum does not invent a secret separate "Radio" wire protocol — instead, it snaps two LEGO pieces together: <strong>RNode</strong> (the physical LoRa radio modem) underneath, and <strong>LXST</strong> (half-duplex push-to-talk voice streaming using Codec2) right on top!
+    </p>
+
+    <div class="box-warn">
+      <span class="box-title">Honest Ecosystem Clarification</span>
+      There is <strong>no separate official <span class="mono">markqvist/Radio</span> specification</strong> with its own wire header. All Reticulum radio voice/broadcast features (two-way PTT, trunked radio, public address, <span class="mono">rnphone</span>, Sideband/MeshChatX radio calls) are built using:
+      <ul>
+        <li><strong>Physical Radio Layer:</strong> <a href="../interfaces/rnode.html">RNode &amp; RNode Multi</a> (KISS serial/TCP/BLE Nordic UART) or <a href="../interfaces/serial-kiss.html">AX.25 / KISS TNC</a>.</li>
+        <li><strong>Real-Time Voice/Signal Layer:</strong> <a href="./lxst.html">LXST v0.6.0</a> using <span class="mono">MODE_HALF_DUPLEX (0x02)</span> or broadcast packets (<span class="mono">FIELD_FRAMES = 0x01</span>).</li>
+        <li><strong>Voice Notes (Async over LoRa):</strong> <a href="./lxmf.html">LXMF <span class="mono">FIELD_AUDIO (0x07)</span></a> with <span class="mono">AM_CODEC2_*</span> or <span class="mono">AM_OPUS_*</span> mode bytes.</li>
+      </ul>
+    </div>
+
+    <h2>1. Building Half-Duplex Two-Way Radio / PTT Over RNode</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Layer</th>
+          <th>Setting / Mechanism</th>
+          <th>Why It Matters Over LoRa</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Codec Selection</td>
+          <td>Codec2 <span class="mono">700C</span> (0x00, 700 bps), <span class="mono">1200</span> (0x01), or <span class="mono">1600</span> (0x04)</td>
+          <td>Full-duplex Opus 16–32 kbps saturates LoRa airtime instantly. Codec2 700C packs 400 ms of speech into just 35 bytes!</td>
+        </tr>
+        <tr>
+          <td>Duplex Mode</td>
+          <td><span class="mono">MODE_HALF_DUPLEX = 0x02</span></td>
+          <td>Prevents simultaneous TX/RX collisions on half-duplex RF transceivers. Release PTT calls <span class="mono">Packetizer.squelch()</span> immediately.</td>
+        </tr>
+        <tr>
+          <td>Packetization</td>
+          <td><span class="mono">FRAME_QUANTA_MS = 40ms</span>, group 5–10 frames (200–400ms) per packet</td>
+          <td>Minimizes RNS Link packet header overhead (19B + MsgPack map wrapper) per second of airtime.</td>
+        </tr>
+        <tr>
+          <td>LoRa Physical Profile</td>
+          <td>Prefer higher bandwidth / lower SF (e.g., 250–500 kHz, SF6–SF7, CR 4/5) for live voice</td>
+          <td>Standard SF8/125kHz (~1.1–3 kbps) can carry async LXMF voice clips and Codec2 700C, but stalls on bursts or multi-hop retransmits.</td>
+        </tr>
+        <tr>
+          <td>Receipts &amp; Retries</td>
+          <td><span class="mono">create_receipt = False</span></td>
+          <td>Never request delivery proofs for live voice frames — stale audio arriving 4 seconds late ruins intelligibility.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Airtime Budget Reference (Codec2 Inside RNS Link Packet)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Profile</th>
+          <th>Frame Time</th>
+          <th>Codec Payload / Packet</th>
+          <th>Approx. On-Wire Rate (incl. 19B hdr + MsgPack)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">ULBW</span> (Codec2 700C)</td><td>400 ms</td><td>~35 B</td><td>~1.1 kbps</td></tr>
+        <tr><td><span class="mono">VLBW</span> (Codec2 1200)</td><td>320 ms</td><td>~48 B</td><td>~1.7 kbps</td></tr>
+        <tr><td><span class="mono">LBW</span> (Opus Low 6 kbps)</td><td>200 ms</td><td>~150 B</td><td>~6.9 kbps</td></tr>
+        <tr><td><span class="mono">MQ</span> (Opus Medium 8 kbps)</td><td>60 ms</td><td>~60 B</td><td>~10.9 kbps</td></tr>
+      </tbody>
+    </table>
+
+    <h2>3. Broadcast / Public Address &amp; Async Voice Clips</h2>
+    <ul>
+      <li><strong>One-to-Many Live Broadcast (Optional):</strong> Instead of a point-to-point <span class="mono">Link</span>, send LXST <span class="mono">{0x01: frames}</span> packets to an RNS <span class="mono">GROUP</span> destination (pre-shared AES key) or <span class="mono">PLAIN</span> destination (unencrypted public broadcast). Listeners instantiate a <span class="mono">Packetizer</span>-compatible receiver decoding <span class="mono">frame[0]</span> codec headers directly from incoming packets.</li>
+      <li><strong>Store-and-Forward Voice Notes (When Live RF Fails):</strong> Record voice into Codec2 or Opus OGG, attach under LXMF <span class="mono">FIELD_AUDIO = 0x07</span> as <span class="mono">[mode_byte, audio_bytes]</span>, and deliver via normal LXMF Direct or Propagation Node. Works even across 300 bps HF packet radio!</li>
+    </ul>
+
+    <div class="box-good">
+      <span class="box-title">Implementation Checklist for AI Builders</span>
+      <ul>
+        <li>Wire a Push-To-Talk gate directly to <span class="mono">Packetizer.squelch()</span> / <span class="mono">unsquelch()</span> so silence transmits zero RF bytes.</li>
+        <li>Expose legal TX power, frequency, bandwidth, and duty-cycle airtime locks from <a href="../interfaces/rnode.html">interfaces/rnode.html</a> — never bypass hardware regulatory limits.</li>
+        <li>Use <a href="./lxst.html">LXST</a> <span class="mono">STATUS_*</span> codes for call control so your radio app interoperates with Sideband, MeshChatX, and <span class="mono">rnphone</span>.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./lxst.html">&larr; LXST</a>
+      <a href="./rrc.html">Next: RRC Relay Chat &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Telemetry, Offline Maps &amp; MQTT Bridge — Reticulum Ecosystem Standard</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./rns-filesync.html">&larr; RNS-Filesync</a>
+        <a href="./lrgp.html">Next: LRGP &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / telemetry-maps.html · Upstream: Sideband / MeshChatX v5.0.0 / Columba / RCH</p>
+    <h1>Telemetry, Offline Maps &amp; Sensor Standard</h1>
+    <p class="lead">
+      When hikers, weather stations, or rescue teams share GPS dots, battery levels, air pressure, or radio signal bars over slow LoRa radios, plain JSON text wastes way too many bytes. Sideband, Columba, MeshChatX, and Reticulum Community Hub all agree on one super-compact binary sensor map carried right inside LXMF!
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      Telemetry snapshots ride inside <a href="./lxmf.html">LXMF</a> fields <span class="mono">FIELD_TELEMETRY (0x02)</span> and <span class="mono">FIELD_TELEMETRY_STREAM (0x03)</span>. Neither telemetry nor offline MBTiles map rendering belongs inside pure Reticulum Core (<span class="mono">markqvist/Reticulum v1.6.2</span>).
+    </div>
+
+    <h2>1. Complete Sensor ID Map (<span class="mono">Sensor.SID_*</span>)</h2>
+    <p>Every telemetry snapshot is a MessagePack dictionary keyed by unsigned integer Sensor IDs (shared identically across Sideband <span class="mono">sense.py</span> and MeshChatX <span class="mono">telemetry_utils.py</span>):</p>
+    <table>
+      <thead>
+        <tr><th>SID Hex</th><th>Constant</th><th>Meaning / Typical Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">SID_NONE</span></td><td>Sentinel / unused.</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">SID_TIME</span></td><td>Integer Unix UTC timestamp (seconds).</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">SID_LOCATION</span></td><td>7-element fixed-point GPS array (exact packing in Section 2).</td></tr>
+        <tr><td><span class="mono">0x03</span></td><td><span class="mono">SID_PRESSURE</span></td><td>Barometric pressure (hPa / mbar float).</td></tr>
+        <tr><td><span class="mono">0x04</span></td><td><span class="mono">SID_BATTERY</span></td><td>2-element list: <span class="mono">[charge_percent_number, charging_bool]</span> (plus optional temp in extended Sideband builds).</td></tr>
+        <tr><td><span class="mono">0x05</span></td><td><span class="mono">SID_PHYSICAL_LINK</span></td><td>3-element list: <span class="mono">[rssi_dBm, snr_dB, link_quality_pct]</span>.</td></tr>
+        <tr><td><span class="mono">0x06 .. 0x0C</span></td><td>Motion / Env</td><td><span class="mono">0x06 ACCELERATION</span>, <span class="mono">0x07 TEMPERATURE</span> (°C), <span class="mono">0x08 HUMIDITY</span> (%), <span class="mono">0x09 MAGNETIC_FIELD</span>, <span class="mono">0x0A AMBIENT_LIGHT</span>, <span class="mono">0x0B GRAVITY</span>, <span class="mono">0x0C ANGULAR_VELOCITY</span>.</td></tr>
+        <tr><td><span class="mono">0x0E .. 0x10</span></td><td>Device / Rx</td><td><span class="mono">0x0E PROXIMITY</span>, <span class="mono">0x0F INFORMATION</span> (text/status), <span class="mono">0x10 RECEIVED</span> (receiver hop/distance metadata).</td></tr>
+        <tr><td><span class="mono">0x11 .. 0x15</span></td><td>Power / System</td><td><span class="mono">0x11 POWER_CONSUMPTION</span>, <span class="mono">0x12 POWER_PRODUCTION</span>, <span class="mono">0x13 PROCESSOR</span>, <span class="mono">0x14 RAM</span>, <span class="mono">0x15 NVM</span>.</td></tr>
+        <tr><td><span class="mono">0x16 .. 0x17</span></td><td>Field Assets</td><td><span class="mono">0x16 TANK</span>, <span class="mono">0x17 FUEL</span>.</td></tr>
+        <tr><td><span class="mono">0x18 .. 0x1A</span></td><td>RNS / Mesh Node</td><td><span class="mono">0x18 LXMF_PROPAGATION</span>, <span class="mono">0x19 RNS_TRANSPORT</span>, <span class="mono">0x1A CONNECTION_MAP</span>.</td></tr>
+        <tr><td><span class="mono">0xFF</span></td><td><span class="mono">SID_CUSTOM</span></td><td>Application-defined custom sensor payload.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Exact <span class="mono">SID_LOCATION (0x02)</span> Binary Packing</h2>
+    <p>Each coordinate field inside the 7-element MessagePack array is packed as a <strong>big-endian binary struct byte string</strong> (not a float!) for precision and tiny size:</p>
+    <table>
+      <thead>
+        <tr><th>Index</th><th>Struct</th><th>Bytes</th><th>Scale Factor</th><th>Unit &amp; Validation</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0</span></td><td><span class="mono">!i</span> (int32 BE)</td><td>4 B</td><td><span class="mono">round(lat * 1e6)</span></td><td>Degrees; <strong>reject outside <span class="mono">[-90.0, +90.0]</span></strong>.</td></tr>
+        <tr><td><span class="mono">1</span></td><td><span class="mono">!i</span> (int32 BE)</td><td>4 B</td><td><span class="mono">round(lon * 1e6)</span></td><td>Degrees; <strong>reject outside <span class="mono">[-180.0, +180.0]</span></strong>.</td></tr>
+        <tr><td><span class="mono">2</span></td><td><span class="mono">!i</span> (int32 BE)</td><td>4 B</td><td><span class="mono">round(alt * 1e2)</span></td><td>Meters above sea level (cm precision).</td></tr>
+        <tr><td><span class="mono">3</span></td><td><span class="mono">!I</span> (uint32 BE)</td><td>4 B</td><td><span class="mono">round(speed * 1e2)</span></td><td>Speed (0.01 unit resolution).</td></tr>
+        <tr><td><span class="mono">4</span></td><td><span class="mono">!i</span> (int32 BE)</td><td>4 B</td><td><span class="mono">round(bearing * 1e2)</span></td><td>Heading degrees (0.01° resolution).</td></tr>
+        <tr><td><span class="mono">5</span></td><td><span class="mono">!H</span> (uint16 BE)</td><td>2 B</td><td><span class="mono">round(accuracy * 1e2)</span></td><td>Horizontal error radius in meters (cm precision).</td></tr>
+        <tr><td><span class="mono">6</span></td><td>MessagePack int</td><td>var</td><td><span class="mono">1</span></td><td>Unix UTC seconds of GPS fix (<span class="mono">last_update</span>).</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Safety Check:</strong> Reject <span class="mono">bool</span> masquerading as <span class="mono">int</span>, reject <span class="mono">NaN</span> / <span class="mono">Inf</span> values in every numeric field, and validate lat/lon bounds <em>before</em> passing coordinates to any map projection.</p>
+
+    <h2>3. Offline Maps (MBTiles) &amp; Coordinate Systems</h2>
+    <ul>
+      <li><strong>MBTiles SQLite Standard (Columba &amp; MeshChatX):</strong> Store offline raster/vector map tiles in a single portable <span class="mono">.mbtiles</span> SQLite database containing <span class="mono">metadata(name, value)</span> and <span class="mono">tiles(zoom_level, tile_column, tile_row, tile_data)</span> (TMS inverted-Y tile row: <span class="mono">y_tms = (2^z - 1) - y_xyz</span>).</li>
+      <li><strong>Coordinate Formats (MeshChatX):</strong> Support displaying and converting WGS84 lat/lon to/from <strong>UTM</strong>, <strong>MGRS</strong> (Military Grid Reference System), and <strong>Plus Codes</strong> (Open Location Code) completely offline so field teams can read grid references over voice radio.</li>
+      <li><strong>GeoJSON / Overlay Validation:</strong> Sanitize imported map overlays (strip untrusted HTML/SVG inside popup labels; cap vertex count and coordinate bounds) before rendering.</li>
+    </ul>
+
+    <h2>4. Sideband Remote Commands (<span class="mono">FIELD_COMMANDS = 0x09</span>)</h2>
+    <p>From <span class="mono">markqvist/Sideband</span> (<span class="mono">sense.py</span>) and shared by MeshChatX/RCH inside LXMF field <span class="mono">0x09</span>:</p>
+    <table>
+      <thead>
+        <tr><th>Code</th><th>Constant</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x00</span></td><td><span class="mono">PLUGIN_COMMAND</span></td><td>Route payload to a registered client/bot plugin command handler.</td></tr>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">TELEMETRY_REQUEST</span></td><td>Request telemetry snapshot(s) newer than the supplied Unix timestamp floor.</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">PING</span></td><td>Liveness probe command inside an LXMF message.</td></tr>
+        <tr><td><span class="mono">0x03</span></td><td><span class="mono">ECHO</span></td><td>Echoes payload back to sender for delivery/round-trip testing.</td></tr>
+        <tr><td><span class="mono">0x04</span></td><td><span class="mono">SIGNAL_REPORT</span></td><td>Returns RF signal metrics (RSSI/SNR/link quality) to requester.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>5. Related Community Bridges &amp; Hubs</h2>
+    <ul>
+      <li><strong><a href="./rch.html">Reticulum Community Hub (RCH / R3AKT)</a>:</strong> Shared team-awareness hub handling telemetry ingestion, shared map markers, checklists, asset tracking, and optional TAK / Cursor-on-Target (CoT) bridging over low-bandwidth mesh links.</li>
+      <li><strong>LXMF-to-MQTT Bridge (<span class="mono">SebastianObi/LXMF-Tools</span>):</strong> Translates incoming LXMF telemetry/messages to MQTT topics for Home Assistant, Node-RED, or remote weather dashboards.</li>
+    </ul>
+
+    <div class="footer-nav">
+      <a href="./rns-filesync.html">&larr; Prev: RNS-Filesync</a>
+      <a href="./lrgp.html">Next: LRGP v0.4 &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

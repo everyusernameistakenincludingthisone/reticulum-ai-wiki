@@ -68,8 +68,9 @@
           <td><span class="mono">rncp</span></td>
           <td><span class="mono">"rncp.receive"</span> (<span class="mono">SINGLE</span>)</td>
           <td>
-            <strong>Send Push:</strong> Establish Link, call <span class="mono">link.identify(id)</span> if allowed-list auth enabled, then send <span class="mono">Resource</span> with MsgPack metadata <span class="mono">{"name": basename_utf8_bytes}</span>.<br />
-            <strong>Fetch Pull (<span class="mono">-f</span>):</strong> Call Link RPC path <span class="mono">"fetch_file"</span> with UTF-8 filename string. Listener replies <span class="mono">True</span> (then sends file Resource with <span class="mono">{"name": ...}</span>), <span class="mono">False</span> (not found), or <span class="mono">REQ_FETCH_NOT_ALLOWED</span> (fetch jail / disabled).
+            Identity path: <span class="mono">&lt;identitypath&gt;/rncp</span>; advertises <span class="mono">wants_destination_type("rncp.receive")</span>; default <span class="mono">allow_overwrite_on_receive = False</span>.<br />
+            <strong>Send Push:</strong> Establish Link, call <span class="mono">link.identify(id)</span> if allowed-list auth enabled, then send <span class="mono">Resource</span> with MsgPack metadata <span class="mono">{"name": os.path.basename(file_path).encode("utf-8")}</span>.<br />
+            <strong>Fetch Pull (<span class="mono">-f</span>):</strong> Call Link RPC path <span class="mono">"fetch_file"</span> with UTF-8 filename string (handler registers <span class="mono">ALLOW_ALL</span> or <span class="mono">ALLOW_LIST</span> and checks <span class="mono">allow_fetch</span> / <span class="mono">fetch_jail</span> internally). Listener replies <span class="mono">True</span> (then sends file Resource with <span class="mono">{"name": ...}</span>), <span class="mono">False</span> (not found / error), <span class="mono">None</span> (active link missing), or <strong><span class="mono">REQ_FETCH_NOT_ALLOWED = 0xF0</span></strong> (fetch disabled or path escapes <span class="mono">fetch_jail</span>).
           </td>
         </tr>
         <tr>
@@ -100,8 +101,8 @@
           <td><span class="mono">rngit</span></td>
           <td><span class="mono">"git.repositories"</span> (<span class="mono">SINGLE</span>)</td>
           <td>
-            Uses Link RPC paths:<br />
-            <span class="mono">/git/list</span>, <span class="mono">/git/fetch</span>, <span class="mono">/git/push</span>, <span class="mono">/git/create</span>, <span class="mono">/git/fork</span>, <span class="mono">/git/sync</span>, <span class="mono">/git/mirror</span>, <span class="mono">/git/delete</span>, <span class="mono">/mgmt/release</span>, <span class="mono">/mgmt/work</span>, <span class="mono">/mgmt/perms</span>.<br />
+            URI scheme: <span class="mono">PROTO_SPEC = "rns://"</span> (<span class="mono">rns://&lt;dest_hash&gt;/&lt;owner&gt;/&lt;repo&gt;</span>); signed commit/release extensions <span class="mono">SIG_EXT = "rsg"</span>, <span class="mono">MSG_EXT = "rsm"</span>.<br />
+            Uses Link RPC paths: <span class="mono">/git/list</span>, <span class="mono">/git/fetch</span>, <span class="mono">/git/push</span>, <span class="mono">/git/create</span>, <span class="mono">/git/fork</span>, <span class="mono">/git/sync</span>, <span class="mono">/git/mirror</span>, <span class="mono">/git/delete</span>, <span class="mono">/mgmt/release</span>, <span class="mono">/mgmt/work</span>, <span class="mono">/mgmt/perms</span>.<br />
             Large Git packfiles transfer cleanly as Link <span class="mono">Resource</span> objects.
           </td>
         </tr>

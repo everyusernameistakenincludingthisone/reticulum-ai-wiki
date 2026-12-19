@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wi-Fi Join Interface — Extended Interface Spec (MeshChatX v5.0.0)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./hotspot.html">&larr; Hotspot</a>
+        <a href="./wifi-aware.html">Next: Wi-Fi Aware &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / wifi-join.html · Upstream: Quad4-Software/MeshChatX v5.0.0 (LocalLink.java + locallinkUri.js)</p>
+    <h1>Wi-Fi Join — Programmatic Offline AP Join (Extended Ecosystem)</h1>
+    <p class="lead">
+      Joining a friend’s offline hotspot or Wi-Fi Direct group shouldn’t force you to open Settings, memorize a weird password, and watch your phone immediately disconnect because there’s no internet. Wi-Fi Join reads a <span class="mono">WIFI:</span> QR or NFC tag, tells the OS “keep this link even with no internet,” and hands the live interface straight to Reticulum.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      Wi-Fi Join is an <strong>extended OS helper</strong> from MeshChatX v5.0.0’s <span class="mono">LocalLink.java</span> and <span class="mono">locallinkUri.js</span>. It is <strong>not</strong> part of pure RNS core (<span class="mono">markqvist/Reticulum v1.6.2</span>). Once associated, Reticulum runs unchanged <a href="../interfaces/auto.html">AutoInterface</a>, <a href="../interfaces/udp.html">UDPInterface</a>, or <a href="../interfaces/tcp.html">TCPClientInterface</a> over the joined Wi-Fi network.
+    </div>
+
+    <div class="box-warn">
+      <span class="box-title">Compatibility Decision: FOLLOWS URI &amp; Wire Framing, IMPROVES Socket Binding</span>
+      This spec <strong>FOLLOWS</strong> MeshChatX v5.0.0’s strict <span class="mono">WIFI:</span> URI codec and unmodified RNS IP transport so it interoperates with every MeshChatX hotspot and Wi-Fi Direct host. However, we <strong>recommend an intentional non-breaking implementation upgrade</strong> on Android: prefer <span class="mono">network.bindSocket(socket)</span> on the mesh sockets instead of MeshChatX’s global <span class="mono">ConnectivityManager.bindProcessToNetwork(network)</span>, so joining an offline hotspot does <strong>not</strong> hijack your app’s cellular, LAN, or remote TCP backbone links!
+    </div>
+
+    <h2>1. Strict <span class="mono">WIFI:</span> URI Parser Rules (<span class="mono">locallinkUri.js</span>)</h2>
+    <p>Reject malformed URIs strictly before triggering any OS network request:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Validation Rule</th>
+          <th>Exact Check</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Prefix</td>
+          <td>Must start with exact ASCII <span class="mono">WIFI:</span> (case-sensitive).</td>
+        </tr>
+        <tr>
+          <td>Token Splitting</td>
+          <td>Scan left-to-right honoring backslash escapes (<span class="mono">\\</span>, <span class="mono">\;</span>, <span class="mono">\,</span>, <span class="mono">\"</span>, <span class="mono">\'</span>, <span class="mono">\:</span>). Reject dangling trailing backslash!</td>
+        </tr>
+        <tr>
+          <td>Terminator</td>
+          <td>Fields separated by unescaped <span class="mono">;</span>, ending with <span class="mono">;;</span>.</td>
+        </tr>
+        <tr>
+          <td>Required SSID (<span class="mono">S</span>)</td>
+          <td>Must be present, non-empty, and <span class="mono">1 &lt;= len(ssid) &lt;= 32</span> (<span class="mono">MAX_SSID_LEN = 32</span>).</td>
+        </tr>
+        <tr>
+          <td>Security Type (<span class="mono">T</span>)</td>
+          <td>Must be in <span class="mono">{WPA, WPA2, WPA3, WEP, nopass}</span> (if omitted, default <span class="mono">nopass</span> only if <span class="mono">P</span> is empty).</td>
+        </tr>
+        <tr>
+          <td>Passphrase (<span class="mono">P</span>)</td>
+          <td>Required when <span class="mono">T != nopass</span>; enforce <span class="mono">len(pass) &lt;= 63</span> (<span class="mono">MAX_PSK_LEN = 63</span>).</td>
+        </tr>
+        <tr>
+          <td>Hidden (<span class="mono">H</span>)</td>
+          <td>Optional <span class="mono">true</span> / <span class="mono">false</span>; pass to <span class="mono">setIsHiddenSsid(true)</span> when enabled.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Android API 29+ Connection Procedure</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>Exact API Call / Parameter</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1. Build Specifier</td>
+          <td><span class="mono">WifiNetworkSpecifier.Builder().setSsid(ssid)</span> + <span class="mono">.setWpa2Passphrase(pass)</span> (or <span class="mono">.setWpa3Passphrase(pass)</span> for <span class="mono">T:WPA3</span>; omit passphrase for <span class="mono">nopass</span>). If <span class="mono">H:true</span>, call <span class="mono">.setIsHiddenSsid(true)</span>.</td>
+        </tr>
+        <tr>
+          <td>2. Build Request</td>
+          <td><span class="mono">NetworkRequest.Builder().addTransportType(TRANSPORT_WIFI).removeCapability(NET_CAPABILITY_INTERNET).setNetworkSpecifier(specifier).build()</span>.</td>
+        </tr>
+        <tr>
+          <td>3. Request Network</td>
+          <td><span class="mono">connectivityManager.requestNetwork(request, networkCallback)</span>. OS presents a one-tap confirmation sheet to the user.</td>
+        </tr>
+        <tr>
+          <td>4. Bind on <span class="mono">onAvailable</span></td>
+          <td><strong>Upstream MeshChatX:</strong> calls <span class="mono">connectivityManager.bindProcessToNetwork(network)</span>.<br/><strong>Recommended Upgrade:</strong> store <span class="mono">network</span> handle and call <span class="mono">network.bindSocket(sock)</span> only for the local-link sockets (AutoInterface/UDP/TCP target on the hotspot subnet), leaving cellular/LAN/Yggdrasil sockets untouched.</td>
+        </tr>
+        <tr>
+          <td>5. Unbind on <span class="mono">onLost</span> / Cancel</td>
+          <td>Unregister <span class="mono">networkCallback</span>, clear stored <span class="mono">network</span> (or call <span class="mono">bindProcessToNetwork(null)</span> if process-bound), and tear down the temporary RNS interface cleanly.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Non-Android Fallback (Linux / Desktop)</h2>
+    <ul>
+      <li>Use <span class="mono">nmcli device wifi connect "&lt;ssid&gt;" password "&lt;pass&gt;" hidden &lt;yes|no&gt;</span> (or <span class="mono">wpa_supplicant</span> on headless nodes).</li>
+      <li>Ensure DHCP client accepts a link with <strong>no default gateway / no DNS</strong> without timing out and disconnecting.</li>
+      <li>On Linux, pass the Wi-Fi interface name directly in RNS <span class="mono">AutoInterface</span> <span class="mono">devices = &lt;wlan_iface&gt;</span> so traffic strictly targets the joined offline AP.</li>
+    </ul>
+
+    <div class="box-good">
+      <span class="box-title">Why Per-Socket Binding Matters</span>
+      Calling <span class="mono">bindProcessToNetwork(offlineHotspot)</span> causes Android to route <em>every</em> socket in your process—including existing remote TCP bridges, I2P SAM connections, or cellular propagation node syncs—into the dead-end offline Wi-Fi hotspot where they immediately fail. Per-socket <span class="mono">network.bindSocket(socket)</span> keeps the exact same wire behavior while letting a phone bridge an offline Wi-Fi Direct group directly to a remote hub over cellular data!
+    </div>
+
+    <div class="footer-nav">
+      <a href="./hotspot.html">&larr; Prev: Hotspot</a>
+      <a href="./wifi-aware.html">Next: Wi-Fi Aware &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

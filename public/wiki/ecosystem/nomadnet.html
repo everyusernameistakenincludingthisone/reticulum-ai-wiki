@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NomadNet v1.5.2 &amp; Micron (.mu) — Ecosystem Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./rrc.html">&larr; RRC</a>
+        <a href="./retibbs.html">Next: RetiBBS &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / nomadnet.html · Upstream: markqvist/NomadNet v1.5.2 (Separated from Core)</p>
+    <h1>NomadNet (v1.5.2) &amp; Micron Markup (`.mu`)</h1>
+    <p class="lead">
+      Imagine a mini off-grid web browser where websites fit inside a couple of radio packets instead of megabytes of JavaScript! NomadNet nodes host tiny text pages written in <strong>Micron</strong> (<span class="mono">.mu</span>), serve downloadable files, and run dynamic forms — while also packing an LXMF mail client, a Propagation Node, and an RRC live chat client in one app.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      NomadNet (<span class="mono">markqvist/NomadNet v1.5.2</span>) runs strictly on top of pure RNS (<span class="mono">&gt;= 1.6.1</span>), <a href="./lxmf.html">LXMF (&gt;= 1.3.1 / 1.3.2)</a>, and optionally <a href="./rrc.html">RRC</a>. It announces pages/files on its own <span class="mono">nomadnetwork.node</span> destination.
+    </div>
+
+    <h2>1. Node Destination, Announce &amp; Link Request Handlers</h2>
+    <ul>
+      <li><strong>Destination:</strong> <span class="mono">SINGLE</span>, app <span class="mono">"nomadnetwork"</span>, aspect <span class="mono">"node"</span>.</li>
+      <li><strong>Announce Delay &amp; Payload:</strong> Announced after <span class="mono">START_ANNOUNCE_DELAY = 6s</span> (and optionally triggers Propagation Node announce if enabled). <span class="mono">app_data</span> is simply the UTF-8 encoded node display name bytes.</li>
+      <li><strong>Stamps (v1.5.1+ / v1.5.2):</strong> Emits all RNS v1.6.2 network stamp types; operators configure destination stamp values and link cost requirements for both LXMF and <span class="mono">nomadnetwork.node</span> to deter scraping/Link DoS.</li>
+    </ul>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Link RPC Path</th>
+          <th>Allow Policy</th>
+          <th>Request Data &amp; Response Behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">/page/index.mu</span></td>
+          <td><span class="mono">ALLOW_ALL</span></td>
+          <td>Default landing page (served via <span class="mono">serve_default_index</span> if no custom <span class="mono">index.mu</span> exists on disk).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">/page/&lt;relative_path&gt;</span></td>
+          <td><span class="mono">ALLOW_ALL</span> (optional <span class="mono">.allowed</span> file list)</td>
+          <td>Returns raw UTF-8 <span class="mono">.mu</span> bytes (or runs executable CGI script when file has <span class="mono">+x</span> bit on Unix!). CGI env vars passed: <span class="mono">PATH</span>, <span class="mono">link_id</span> (hex), <span class="mono">remote_identity</span> (hex), plus every string key in request dict starting with <span class="mono">field_</span> or <span class="mono">var_</span>!</td>
+        </tr>
+        <tr>
+          <td><span class="mono">/media</span></td>
+          <td><span class="mono">ALLOW_ALL</span></td>
+          <td>Serves media resources embedded in Micron pages.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">/file/&lt;relative_path&gt;</span></td>
+          <td><span class="mono">ALLOW_ALL</span></td>
+          <td>Streams arbitrary downloadable files over RNS <span class="mono">Resource</span> with <span class="mono">auto_compress = 32,000,000</span> bytes (32 MB cap).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Complete Micron Markup Specification (<span class="mono">.mu</span>)</h2>
+    <p>Micron is line-oriented and uses backtick (<span class="mono">`</span>) inline formatting tags to stay readable in raw form and tiny over 300 bps radio links:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Syntax</th>
+          <th>Effect</th>
+          <th>Exact Parsing Rule (<span class="mono">MicronParser.py</span>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">&gt;</span>, <span class="mono">&gt;&gt;</span>, <span class="mono">&gt;&gt;&gt;</span></td><td>Headings 1 / 2 / 3</td><td>Starts a section heading line (ignored if line begins with a form field <span class="mono">`&lt;</span>). Lone <span class="mono">&lt;</span> resets heading depth.</td></tr>
+        <tr><td><span class="mono">`-</span> or <span class="mono">-</span></td><td>Horizontal divider</td><td>Draws divider line (optional repeat char after <span class="mono">-</span>).</td></tr>
+        <tr><td><span class="mono"># ...</span></td><td>Comment</td><td>Line skipped from rendering.</td></tr>
+        <tr><td><span class="mono">`=</span></td><td>Literal block toggle</td><td>Line equal to <span class="mono">`=</span> toggles raw literal mode where tags are NOT interpreted.</td></tr>
+        <tr><td><span class="mono">`!</span>, <span class="mono">`*</span>, <span class="mono">`_</span></td><td>Bold / Italic / Underline</td><td>Toggles style state until repeated or cleared.</td></tr>
+        <tr><td><span class="mono">`f</span></td><td>Reset formatting</td><td>Resets bold/italic/underline back to plain.</td></tr>
+        <tr><td><span class="mono">`a</span>, <span class="mono">`c</span>, <span class="mono">`r</span>, <span class="mono">`l</span></td><td>Alignment</td><td><span class="mono">`c</span> center, <span class="mono">`r</span> right, <span class="mono">`l</span> left, <span class="mono">`a</span> reset alignment to default.</td></tr>
+        <tr><td><span class="mono">`Fxxx</span> / <span class="mono">`Bxxx</span></td><td>12-bit Color</td><td>3 hex chars for foreground (<span class="mono">`F</span>) or background (<span class="mono">`B</span>); lowercase <span class="mono">`f</span>/<span class="mono">`b</span> resets.</td></tr>
+        <tr><td><span class="mono">`FTxxxxxx</span> / <span class="mono">`BTxxxxxx</span></td><td>24-bit TrueColor</td><td>6 hex chars for RGB foreground or background (v1.5.x feature).</td></tr>
+        <tr><td><span class="mono">`+&gt;</span> / <span class="mono">`-&gt;</span></td><td>Foldable section</td><td>Starts an expanded (<span class="mono">`+&gt;</span>) or collapsed (<span class="mono">`-&gt;</span>) foldable heading using <span class="mono">▾</span> / <span class="mono">▸</span>.</td></tr>
+        <tr><td><span class="mono">`t</span></td><td>Table mode</td><td>Toggles buffering table lines (max width <span class="mono">100</span> columns); supports optional leading <span class="mono">l/c/r</span> alignment.</td></tr>
+        <tr><td><span class="mono">`{ ... }</span></td><td>Partial include</td><td>Dynamic sub-section component split on backticks.</td></tr>
+        <tr><td><span class="mono">`( ... )</span></td><td>Inline image</td><td>Embedded image descriptor split on backticks (rendered on capable terminals/GUIs).</td></tr>
+        <tr><td><span class="mono">`:anchor</span></td><td>Named anchor</td><td>Alphanumeric/underscore/hyphen jump target (<span class="mono">`:[A-Za-z0-9_\-]*</span>).</td></tr>
+        <tr><td><span class="mono">`[Label`target`fields]</span></td><td>Hyperlink / Submit</td><td>Target may be <span class="mono">/page/foo.mu</span>, <span class="mono">&lt;dest_hex&gt;:/page/foo.mu</span>, <span class="mono">lxmf@&lt;hex&gt;</span>, or include <span class="mono">field1|field2</span> POST vars (e.g. <span class="mono">g=reticulum|r=lxmf</span>).</td></tr>
+        <tr><td><span class="mono">`&lt;name`default&gt;</span></td><td>Input / Form field</td><td>Interactive text input (plus checkbox/radio/width modifiers <span class="mono">width|name</span>) submitted via link request dict keys <span class="mono">field_&lt;name&gt;</span>!</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-good">
+      <span class="box-title">Always Do</span>
+      <ul>
+        <li>Pass only sanitized <span class="mono">field_*</span> and <span class="mono">var_*</span> string keys into executable page CGI environments, and check <span class="mono">.allowed</span> files before serving restricted pages.</li>
+        <li>Reject path traversal (<span class="mono">..</span>) in <span class="mono">/page/</span> and <span class="mono">/file/</span> request handlers — verify canonical resolved paths stay strictly inside <span class="mono">pagespath</span> / <span class="mono">filespath</span>.</li>
+        <li>Never execute user-submitted strings directly inside a shell; run executable page scripts via direct argv array without shell interpolation.</li>
+      </ul>
+    </div>
+
+    <div class="box-cyan">
+      <span class="box-title">NomadNet Crawler Politeness &amp; Opt-Out Conventions</span>
+      If building an indexer/crawler (e.g. MeshChatX style), keep it opt-in with conservative defaults: <span class="mono">DEFAULT_MAX_DEPTH = 2</span>, <span class="mono">DEFAULT_MAX_PAGES_PER_NODE = 20</span>, <span class="mono">DEFAULT_MAX_HOPS = 4</span>, <span class="mono">DEFAULT_MAX_RTT_MS = 2500</span>, <span class="mono">DEFAULT_REQUESTS_PER_DAY = 1</span>, <span class="mono">DEFAULT_REFRESH_DAYS = 30</span>. Permanently honor page opt-out markers: <span class="mono">#nocrawl</span>, <span class="mono">nocrawl: deny|disallow|true|1|yes</span>, <span class="mono">meshchatx_nocrawl</span>, <span class="mono">robots: none</span>, and <span class="mono">disallow: /</span>.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./rrc.html">&larr; RRC Relay Chat</a>
+      <a href="./retibbs.html">Next: RetiBBS &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

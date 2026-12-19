@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Modem73 HF Interface — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./vsock.html">&larr; AF_VSOCK</a>
+        <a href="./sdr.html">Next: SDR &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / modem73.html · Upstream: Reticulum-Go modem73.go + modem73_control.go (Separated from Core)</p>
+    <h1>Modem73 HF Interface (Dual-Port KISS + JSON Control)</h1>
+    <p class="lead">
+      Connects Reticulum to HF radio modems implementing the Modem73 dual-socket protocol: one TCP port carries standard KISS-framed packets, while a second TCP port carries length-prefixed JSON control commands to read dynamic MTU, bitrate, and short-frame operating modes.
+    </p>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Reticulum-Go Modem73 Wire Contract</span>
+      Preserves standard KISS data framing on port <span class="mono">8001</span> and 4-byte big-endian length-prefixed JSON control on port <span class="mono">8073</span>.
+    </div>
+
+    <h2>1. Dual-Socket Protocol &amp; Constants</h2>
+    <table>
+      <thead>
+        <tr><th>Constant</th><th>Exact Value</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">modem73DefaultKISSPort</span></td><td><span class="mono">8001</span></td><td>TCP KISS data stream (default host <span class="mono">127.0.0.1</span>).</td></tr>
+        <tr><td><span class="mono">modem73DefaultControlPort</span></td><td><span class="mono">8073</span></td><td>TCP JSON control socket (4-byte big-endian uint32 length prefix + UTF-8 JSON body).</td></tr>
+        <tr><td><span class="mono">modem73MaxControlJSON</span></td><td><span class="mono">1,048,576 B</span> (1 MiB)</td><td>Hard cap on control JSON frame length.</td></tr>
+        <tr><td><span class="mono">modem73ControlDialTimeout</span></td><td><span class="mono">5 s</span></td><td>Dial &amp; read deadline for both control and KISS sockets.</td></tr>
+        <tr><td><span class="mono">modem73DefaultIFACSize</span></td><td><span class="mono">8 B</span></td><td>Default IFAC size overhead on narrowband HF links.</td></tr>
+        <tr><td><span class="mono">modem73DefaultOverhead</span></td><td><span class="mono">15 B</span></td><td>Subtracted from modem payload size when computing dynamic MTU.</td></tr>
+        <tr><td><span class="mono">modem73MTUFloor</span></td><td><span class="mono">500 B</span></td><td>Minimum reported RNS MTU floor (enables <span class="mono">auto_fragmentation</span> below floor).</td></tr>
+        <tr><td><span class="mono">modem73DefaultBitrate</span></td><td><span class="mono">400 bps</span></td><td>Conservative initial HF throughput before modem reports actual rate.</td></tr>
+        <tr><td><span class="mono">modem73DefaultShortMTU</span></td><td><span class="mono">170 B</span></td><td>Packet size threshold triggering short-frame <span class="mono">oper_mode</span> when policy is <span class="mono">"auto"</span>.</td></tr>
+        <tr><td><span class="mono">TimeoutMargin</span></td><td><span class="mono">0.35</span> (clamped <span class="mono">0.05..1.0</span>)</td><td>Safety margin applied when computing dynamic path-request timeouts from live bitrate + CSMA overhead.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Startup Control Handshake</h2>
+    <ol>
+      <li>Connect to <span class="mono">control_host:8073</span> and send <span class="mono">{"cmd": "get_config"}</span> framed with a 4B big-endian length header.</li>
+      <li>Read JSON reply: compute <span class="mono">MTU</span> from payload size minus <span class="mono">mtu_overhead (15B)</span> (clamped between <span class="mono">500B</span> floor and backbone HWMTU), derive live <span class="mono">Bitrate</span> (accounting for CSMA + <span class="mono">TimeoutMargin</span>), and read optional <span class="mono">short_oper_mode</span>.</li>
+      <li>Update dynamic path-request timeout hook so Reticulum doesn't prematurely time out HF round-trips.</li>
+      <li>Open <span class="mono">target_host:8001</span> and run standard <a href="../interfaces/serial-kiss.html">KISS</a> framing with <span class="mono">ApplyIFACOutbound</span>.</li>
+    </ol>
+
+    <div class="footer-nav">
+      <a href="./vsock.html">&larr; AF_VSOCK</a>
+      <a href="./sdr.html">Next: SDR &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

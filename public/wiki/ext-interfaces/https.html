@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTTPS Long-Poll Interface — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./websocket.html">&larr; WebSocket</a>
+        <a href="./quic.html">Next: QUIC &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / https.html · Upstream: Reticulum-Go https.go (Separated from Core)</p>
+    <h1>HTTPS Long-Poll Interface</h1>
+    <p class="lead">
+      Carries Reticulum packets over standard HTTPS <span class="mono">POST</span>/<span class="mono">GET</span> requests so nodes behind HTTP-only corporate proxies that block WebSockets can still exchange traffic reliably.
+    </p>
+
+    <div class="box-warn">
+      <span class="box-title">Compatibility Decision: INTENTIONALLY BREAKS MeshChatX RNS-over-HTTP</span>
+      MeshChatX’s older <span class="mono">RNS-over-HTTP</span> uses a single <span class="mono">POST /</span> endpoint. This specification follows <strong>Reticulum-Go <span class="mono">https.go</span></strong> (<span class="mono">POST /rns/send</span> + <span class="mono">GET /rns/poll</span> with SPKI certificate pinning) because splitting send and long-poll allows true full-duplex packet delivery over HTTP/1.1 keep-alive without waiting for outbound traffic to pull inbound packets.
+    </div>
+
+    <h2>1. Endpoints, Headers &amp; Limits</h2>
+    <table>
+      <thead>
+        <tr><th>Constant / Route</th><th>Value / Rule</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Default Port &amp; Base Path</td><td>Port <span class="mono">8443</span>, base path <span class="mono">/rns</span> (configurable).</td></tr>
+        <tr><td>Outbound Route</td><td><span class="mono">POST &lt;path&gt;/send</span> — raw RNS packet bytes in body (optional IFAC applied).</td></tr>
+        <tr><td>Inbound Long-Poll Route</td><td><span class="mono">GET &lt;path&gt;/poll</span> — holds connection up to <span class="mono">long_poll_sec = 25s</span> waiting for next raw packet.</td></tr>
+        <tr><td><span class="mono">X-RNS-Peer</span> Header</td><td>Client peer identifier tracking per-client outbound queues on the server.</td></tr>
+        <tr><td><span class="mono">httpsMaxBodySlack</span></td><td><span class="mono">128 B</span> — max request/response body limit = <span class="mono">MTU + 128</span>.</td></tr>
+        <tr><td><span class="mono">httpsDialTimeout</span></td><td><span class="mono">10 s</span> (client HTTP timeout = <span class="mono">long_poll + 10s + 5s = 40s</span>; server <span class="mono">ReadHeaderTimeout = 10s</span>, <span class="mono">IdleTimeout = 2 * long_poll</span>).</td></tr>
+        <tr><td><span class="mono">maxHTTPSPeers / IdleTTL</span></td><td><span class="mono">1,024 peers</span> max; evict idle peer queue after <strong><span class="mono">10 min</span></strong>.</td></tr>
+        <tr><td><span class="mono">DefaultMTU / KeepAlives</span></td><td><span class="mono">MTU = 1064 B</span>, HTTP keep-alives enabled (<span class="mono">DisableKeepAlives = false</span>).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. TLS Authentication (<span class="mono">peer_key</span> Pinning)</h2>
+    <p>Uses self-signed <strong>ECDSA P-256</strong> certificates instead of public CAs. Servers and clients authenticate peers via constant-time comparison of <strong>SHA-256(SubjectPublicKeyInfo)</strong> (64 hex chars, colons/spaces stripped). Servers MUST require either a non-empty <span class="mono">peer_key</span> pin OR an <span class="mono">IFAC</span> key.</p>
+
+    <div class="footer-nav">
+      <a href="./websocket.html">&larr; WebSocket</a>
+      <a href="./quic.html">Next: QUIC &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

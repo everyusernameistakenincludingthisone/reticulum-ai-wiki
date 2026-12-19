@@ -61,6 +61,44 @@
       label: '05 · CLI Utilities (1)',
       items: [{ title: 'Built-In RNS Utilities', path: 'utilities/utilities.html' }],
     },
+    {
+      label: '06 · Ecosystem Protocols & Tools (11)',
+      items: [
+        { title: 'LXMF (v1.3.2)', path: 'ecosystem/lxmf.html' },
+        { title: 'LXST (v0.6.0)', path: 'ecosystem/lxst.html' },
+        { title: 'Radio / Telephony (v0.6.0)', path: 'ecosystem/radio.html' },
+        { title: 'RRC Chat (v0.3.2)', path: 'ecosystem/rrc.html' },
+        { title: 'NomadNet (v1.5.2)', path: 'ecosystem/nomadnet.html' },
+        { title: 'RetiBBS (7c26d2c)', path: 'ecosystem/retibbs.html' },
+        { title: 'RNS-Filesync', path: 'ecosystem/rns-filesync.html' },
+        { title: 'Telemetry & Offline Maps', path: 'ecosystem/telemetry-maps.html' },
+        { title: 'LRGP (v0.4 Gaming)', path: 'ecosystem/lrgp.html' },
+        { title: 'RCH / R3AKT Community Hub', path: 'ecosystem/rch.html' },
+        { title: 'rnview (Remote View)', path: 'ecosystem/rnview.html' },
+      ],
+    },
+    {
+      label: '07 · Extended Interfaces (17)',
+      items: [
+        { title: 'Yggdrasil (MeshChatX)', path: 'ext-interfaces/yggdrasil.html' },
+        { title: 'Hotspot (MeshChatX)', path: 'ext-interfaces/hotspot.html' },
+        { title: 'Wi-Fi Join (MeshChatX)', path: 'ext-interfaces/wifi-join.html' },
+        { title: 'Wi-Fi Aware (MeshChatX)', path: 'ext-interfaces/wifi-aware.html' },
+        { title: 'Wi-Fi Direct (MeshChatX)', path: 'ext-interfaces/wifi-direct.html' },
+        { title: 'NFC HCE (MeshChatX)', path: 'ext-interfaces/nfc.html' },
+        { title: 'Satellite (MeshChatX + SBD)', path: 'ext-interfaces/satellite.html' },
+        { title: 'Bluetooth LE Peer (RatSpeak)', path: 'ext-interfaces/bluetooth.html' },
+        { title: 'WebSocket (RFC 6455)', path: 'ext-interfaces/websocket.html' },
+        { title: 'HTTPS Long-Poll', path: 'ext-interfaces/https.html' },
+        { title: 'QUIC (ALPN rns)', path: 'ext-interfaces/quic.html' },
+        { title: 'WebTransport (HTTP/3)', path: 'ext-interfaces/webtransport.html' },
+        { title: 'DNS Rendezvous (TXT)', path: 'ext-interfaces/dns-rendezvous.html' },
+        { title: 'Iodine DNS Tunnel Preset', path: 'ext-interfaces/iodine-dns.html' },
+        { title: 'AF_VSOCK (Host/VM)', path: 'ext-interfaces/vsock.html' },
+        { title: 'Modem73 HF (KISS+JSON)', path: 'ext-interfaces/modem73.html' },
+        { title: 'SDR Transceiver (Lab)', path: 'ext-interfaces/sdr.html' },
+      ],
+    },
   ];
 
   var main = document.querySelector('main.page');
@@ -85,7 +123,7 @@
   searchWrap.className = 'wiki-sidebar-search';
   var searchInput = document.createElement('input');
   searchInput.type = 'search';
-  searchInput.placeholder = 'Filter 32 wiki files...';
+  searchInput.placeholder = 'Filter 60 wiki files...';
   searchInput.setAttribute('aria-label', 'Filter wiki files');
   searchWrap.appendChild(searchInput);
   sidebar.appendChild(searchWrap);

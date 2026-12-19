@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RetiBBS — Reticulum Bulletin Board System Spec</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./nomadnet.html">&larr; NomadNet</a>
+        <a href="../ext-interfaces/yggdrasil.html">Next: Extended Interfaces &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / retibbs.html · Upstream: kc1awv/RetiBBS (commit 7c26d2c, Separated from Core)</p>
+    <h1>RetiBBS — Bulletin Board System</h1>
+    <p class="lead">
+      Remember dialing into a classic text Bulletin Board System (BBS) in the 1990s to read message forums and chat? RetiBBS brings that exact retro BBS experience onto Reticulum! You connect with an encrypted Link, type short text commands like <span class="mono">b</span> for boards or <span class="mono">c</span> for live chat, and even get LXMF message alerts when someone replies to a board you watch.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      RetiBBS (<span class="mono">kc1awv/RetiBBS</span>, ALPHA reference implementation) is a standalone application protocol built over pure RNS <span class="mono">Link</span> packets, RNS <span class="mono">Resource</span> transfers (for large text replies), and <a href="./lxmf.html">LXMF</a> (for board alert notifications). It has no separate formal RFC outside its reference server/client source documented completely here.
+    </div>
+
+    <h2>1. Destination, Announce &amp; Framing Protocol</h2>
+    <ul>
+      <li><strong>Server Destination:</strong> <span class="mono">SINGLE</span>, app <span class="mono">"retibbs"</span>, aspect <span class="mono">"bbs"</span>.</li>
+      <li><strong>Announce <span class="mono">app_data</span>:</strong> UTF-8 JSON object: <span class="mono">{"server_name": "&lt;name&gt;"}</span> (default interval <span class="mono">300s</span>).</li>
+      <li><strong>Transport:</strong> Client establishes RNS <span class="mono">Link</span> and identifies itself (<span class="mono">link.identify()</span>). User sends UTF-8 command strings as plain Link packets.</li>
+      <li><strong>Server Reply Modes (<span class="mono">reply_handler.py</span>):</strong>
+        <ul>
+          <li>Small responses: UTF-8 text inside a single Link <span class="mono">Packet</span>.</li>
+          <li>Large responses (help menus, board dumps, long posts): UTF-8 text sent as an RNS <span class="mono">Resource</span> over the Link.</li>
+          <li>Styling: Text may contain Rich console markup tags (e.g., <span class="mono">[bold red]...[/]</span>).</li>
+        </ul>
+      </li>
+      <li><strong>In-Band Client Control Packets (<span class="mono">CTRL ...</span>):</strong> Plain UTF-8 Link packets starting with <span class="mono">CTRL </span> tell the client UI to update state instead of printing text:
+        <ul>
+          <li><span class="mono">CTRL CLS</span> — Clear terminal screen.</li>
+          <li><span class="mono">CTRL AREA &lt;area&gt;</span> — Switch UI mode (e.g. main menu, boards, chat).</li>
+          <li><span class="mono">CTRL BOARD &lt;board_name&gt;</span> — Update active board indicator.</li>
+          <li><span class="mono">CTRL ROOM &lt;room_name&gt;</span> — Update active chat room indicator.</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h2>2. Complete Command Grammar by Area</h2>
+    <h3>Main Menu Commands (<span class="mono">main_menu.py</span>)</h3>
+    <table>
+      <thead><tr><th>Short / Full Command</th><th>Arguments</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr><td><span class="mono">?</span> / <span class="mono">help</span></td><td>—</td><td>Send main menu help screen (via Resource).</td></tr>
+        <tr><td><span class="mono">h</span> / <span class="mono">hello</span></td><td>—</td><td>Report display name, admin status, and saved LXMF alert address.</td></tr>
+        <tr><td><span class="mono">n</span> / <span class="mono">name</span></td><td><span class="mono">&lt;name&gt;</span></td><td>Claim unique display name (rejects duplicates and empty names).</td></tr>
+        <tr><td><span class="mono">d</span> / <span class="mono">destination</span></td><td><span class="mono">&lt;lxmf_hex&gt;</span></td><td>Save user's LXMF address for watched-board alerts.</td></tr>
+        <tr><td><span class="mono">td</span> / <span class="mono">testdestination</span></td><td>—</td><td>Send a test LXMF notification to the saved address.</td></tr>
+        <tr><td><span class="mono">b</span> / <span class="mono">boards</span></td><td>—</td><td>Switch session state to Boards area (<span class="mono">CTRL AREA boards</span>).</td></tr>
+        <tr><td><span class="mono">c</span> / <span class="mono">chat</span></td><td>—</td><td>Switch session state to Chat area (<span class="mono">CTRL AREA chat</span>).</td></tr>
+        <tr><td><span class="mono">lo</span> / <span class="mono">logout</span></td><td>—</td><td>End user session / tear down Link.</td></tr>
+        <tr><td><span class="mono">lu</span> / <span class="mono">listusers</span></td><td>—</td><td><strong>Admin only:</strong> list all registered users in DB.</td></tr>
+        <tr><td><span class="mono">a</span> / <span class="mono">admin</span></td><td><span class="mono">&lt;user_hash&gt;</span></td><td><strong>Admin only:</strong> grant admin rights to specified user hash.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Message Boards Commands (<span class="mono">boards_manager.py</span>)</h3>
+    <table>
+      <thead><tr><th>Short / Full Command</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr><td><span class="mono">?</span> / <span class="mono">help</span></td><td>Show boards help text.</td></tr>
+        <tr><td><span class="mono">b</span> / <span class="mono">back</span></td><td>Return to Main Menu.</td></tr>
+        <tr><td><span class="mono">lb</span> / <span class="mono">listboards</span></td><td>List all available message boards.</td></tr>
+        <tr><td><span class="mono">cb</span> / <span class="mono">changeboard &lt;name&gt;</span></td><td>Select active board (<span class="mono">CTRL BOARD &lt;name&gt;</span>).</td></tr>
+        <tr><td><span class="mono">w</span> / <span class="mono">watch &lt;name&gt;</span></td><td>Subscribe to LXMF new-post alerts for a board.</td></tr>
+        <tr><td><span class="mono">uw</span> / <span class="mono">unwatch &lt;name&gt;</span></td><td>Unsubscribe from board alerts.</td></tr>
+        <tr><td><span class="mono">wl</span> / <span class="mono">watchlist</span></td><td>Show boards currently watched by user.</td></tr>
+        <tr><td><span class="mono">p</span> / <span class="mono">post &lt;subject/body&gt;</span></td><td>Post a new message to the active board.</td></tr>
+        <tr><td><span class="mono">lm</span> / <span class="mono">listmessages</span></td><td>List messages on active board (default page size: <span class="mono">10</span>).</td></tr>
+        <tr><td><span class="mono">lu</span> / <span class="mono">listunread</span></td><td>List unread messages for this user.</td></tr>
+        <tr><td><span class="mono">&gt;</span> / <span class="mono">next</span>, <span class="mono">&lt;</span> / <span class="mono">prev</span></td><td>Navigate message pagination pages.</td></tr>
+        <tr><td><span class="mono">r</span> / <span class="mono">read &lt;id&gt;</span></td><td>Read full message and replies.</td></tr>
+        <tr><td><span class="mono">re</span> / <span class="mono">reply &lt;id&gt; &lt;text&gt;</span></td><td>Post reply to an existing message thread.</td></tr>
+        <tr><td><span class="mono">nb</span> / <span class="mono">newboard &lt;name&gt;</span></td><td><strong>Admin only:</strong> create a new board.</td></tr>
+        <tr><td><span class="mono">db</span> / <span class="mono">deleteboard &lt;name&gt;</span></td><td><strong>Admin only:</strong> delete an existing board.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Chat Area Commands (<span class="mono">chat/chat_manager.py</span>)</h3>
+    <ul>
+      <li><span class="mono">/?</span> or <span class="mono">/help</span> — Show chat commands.</li>
+      <li><span class="mono">/b</span> or <span class="mono">/back</span> — Return to Main Menu.</li>
+      <li><span class="mono">/j</span> or <span class="mono">/join &lt;room&gt;</span> — Join ephemeral chat room (<span class="mono">CTRL ROOM &lt;room&gt;</span>).</li>
+      <li><span class="mono">/l</span> or <span class="mono">/leave</span> — Leave current chat room.</li>
+      <li><span class="mono">/list</span> — List active chat rooms.</li>
+      <li>Any other line (or <span class="mono">/msg &lt;text&gt;</span>) — Broadcast chat message to current room.</li>
+    </ul>
+
+    <h2>3. LXMF Alerts &amp; Local Config JSON Schemas</h2>
+    <ul>
+      <li><strong>LXMF Integration (<span class="mono">lxmf_handler.py</span>):</strong> Shares the server's RNS identity, registers <span class="mono">lxmf.delivery</span> with <span class="mono">stamp_cost = 8</span> (note: older baseline — check RNS v1.6.2 minimum/target stamp expectations on public networks), announces on boot, and waits up to <span class="mono">30s</span> for recipient path requests before delivering board alerts.</li>
+      <li><strong><span class="mono">server_config.json</span>:</strong> Keys <span class="mono">server_name</span> (string), <span class="mono">announce_interval</span> (int seconds, default <span class="mono">300</span>), <span class="mono">theme</span> (string dir, default <span class="mono">"default"</span>), <span class="mono">enable_web_server</span> (bool), <span class="mono">use_wsgi</span> (bool).</li>
+      <li><strong>Client <span class="mono">address_book.json</span>:</strong> Map keyed by 32-char lowercase hex hash &rarr; <span class="mono">{"display_name": str, "hash": str, "timestamp": "YYYY-MM-DD HH:MM:SS"}</span>.</li>
+    </ul>
+
+    <div class="box-good">
+      <span class="box-title">Always Do</span>
+      <ul>
+        <li>Escape untrusted usernames/message text before passing through Rich markup rendering so malicious callers cannot inject broken tags or spoof admin prompts.</li>
+        <li>Authenticate every user strictly from their verified <span class="mono">link.get_remote_identity().hash</span> — never trust a user-supplied hash string.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./nomadnet.html">&larr; NomadNet</a>
+      <a href="./rns-filesync.html">Next: RNS-Filesync &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

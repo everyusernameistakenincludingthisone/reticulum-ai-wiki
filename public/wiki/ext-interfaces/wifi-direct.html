@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wi-Fi Direct Interface — Extended Interface Spec (MeshChatX v5.0.0)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./wifi-aware.html">&larr; Wi-Fi Aware</a>
+        <a href="./nfc.html">Next: NFC HCE &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / wifi-direct.html · Upstream: Quad4-Software/MeshChatX v5.0.0 (LocalLink.java)</p>
+    <h1>Wi-Fi Direct (P2P Group Owner) Interface (Extended Ecosystem)</h1>
+    <p class="lead">
+      Think of Wi-Fi Direct as a sturdy temporary campfire Wi-Fi network that phones can light up even when Local-Only Hotspot is blocked by a phone carrier or OS setting. One phone becomes the Group Owner at <span class="mono">192.168.49.1</span>, shares its <span class="mono">WIFI:</span> QR or NFC pass, and friends join straight in—even devices that don’t support Wi-Fi Direct discovery!
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      Wi-Fi Direct group creation is an <strong>extended OS transport helper</strong> from MeshChatX v5.0.0 (<span class="mono">LocalLink.java</span>), completely outside pure RNS core (<span class="mono">markqvist/Reticulum v1.6.2</span>). Reticulum runs standard <a href="../interfaces/auto.html">AutoInterface</a> or <a href="../interfaces/tcp.html">TCPClientInterface</a> over the P2P interface once formed.
+    </div>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS MeshChatX v5.0.0 Verbatim</span>
+      This spec <strong>FOLLOWS</strong> MeshChatX v5.0.0’s exact group naming prefix (<span class="mono">DIRECT-mc-</span>), unambiguous token alphabet, 2.4 GHz band preference, <span class="mono">WIFI:</span> handoff URI, and unmodified RNS IP transport. Legacy phones, laptops, and Raspberry Pis can join the group as ordinary Wi-Fi clients using the QR/NFC credentials.
+    </div>
+
+    <h2>1. Exact Group Creation Constants (Android API 29+)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Exact Value / Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Android API</td>
+          <td><span class="mono">WifiP2pManager.createGroup(channel, config, actionListener)</span> using <span class="mono">WifiP2pConfig.Builder</span> (API 29+).</td>
+        </tr>
+        <tr>
+          <td>Network Name (SSID)</td>
+          <td><span class="mono">"DIRECT-mc-" + randomToken(4)</span> (Android requires Wi-Fi Direct custom group names to start with <span class="mono">DIRECT-XX-</span>).</td>
+        </tr>
+        <tr>
+          <td>Passphrase</td>
+          <td><span class="mono">randomToken(16)</span> (16 chars, WPA2-PSK).</td>
+        </tr>
+        <tr>
+          <td>Token Alphabet</td>
+          <td>Exact 29-char unambiguous alphabet: <span class="mono">abcdefghjkmnpqrstuvwxyz23456789</span> (deliberately omits <span class="mono">i, l, o, 0, 1</span> so humans can read/type it accurately if QR/NFC isn’t available).</td>
+        </tr>
+        <tr>
+          <td>Operating Band</td>
+          <td><span class="mono">WifiP2pConfig.GROUP_OWNER_BAND_2GHZ</span> (maximizes range and compatibility with older phones, ESP32/Linux laptops, and walls).</td>
+        </tr>
+        <tr>
+          <td>Creation Timeout</td>
+          <td><span class="mono">20.0 seconds</span> in the host bridge (<span class="mono">android_locallink/__init__.py</span>).</td>
+        </tr>
+        <tr>
+          <td>Actual Credentials</td>
+          <td>Always read back the <em>actual</em> SSID and passphrase via <span class="mono">wifiP2pManager.requestGroupInfo(channel, listener)</span> because some vendor ROMs override requested names.</td>
+        </tr>
+        <tr>
+          <td>Typical Group Owner IP</td>
+          <td><span class="mono">192.168.49.1</span> (standard Android <span class="mono">p2p0</span> / <span class="mono">p2p-wlan0-0</span> subnet <span class="mono">192.168.49.0/24</span>).</td>
+        </tr>
+        <tr>
+          <td>Runtime Permissions</td>
+          <td>API 33+: <span class="mono">NEARBY_WIFI_DEVICES</span>. API 29–32: <span class="mono">ACCESS_FINE_LOCATION</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Client Joining &amp; RNS Transport</h2>
+    <ol>
+      <li><strong>Generate Handoff URI:</strong> Encode the actual SSID and passphrase from <span class="mono">requestGroupInfo()</span> into the exact <span class="mono">WIFI:T:WPA2;S:&lt;ssid&gt;;P:&lt;pass&gt;;;</span> URI documented in <a href="./hotspot.html">hotspot.html</a>.</li>
+      <li><strong>Share OOB:</strong> Display as QR code or publish over <a href="./nfc.html">NFC HCE</a>.</li>
+      <li><strong>Clients Join as Normal STA:</strong> Joining devices use <a href="./wifi-join.html">wifi-join.html</a> (<span class="mono">WifiNetworkSpecifier</span> on Android, <span class="mono">nmcli</span> on Linux). They do <strong>not</strong> need P2P peer discovery—they simply associate with the Group Owner’s soft-AP.</li>
+      <li><strong>Bind RNS:</strong> Group Owner and clients run <a href="../interfaces/auto.html">AutoInterface</a> (preferred; zero IP typing) over the <span class="mono">p2p*</span> interface. If a vendor kernel drops IPv6 multicast on <span class="mono">p2p0</span>, Group Owner also runs <a href="../interfaces/tcp.html">TCPServerInterface</a> on <span class="mono">192.168.49.1:4242</span> (or <span class="mono">UDPInterface</span>) as fallback.</li>
+      <li><strong>Teardown:</strong> Call <span class="mono">wifiP2pManager.removeGroup(channel, listener)</span> and clear any active NFC HCE buffer.</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Hardware &amp; OS Gotchas</span>
+      <ul>
+        <li><strong>Single-Radio Limitation:</strong> On older single-antenna phones, <span class="mono">GROUP_OWNER_BAND_2GHZ</span> may temporarily disconnect or time-share with a 5 GHz home Wi-Fi connection.</li>
+        <li><strong>Pre-existing Group Conflict:</strong> If <span class="mono">createGroup()</span> fails with <span class="mono">BUSY</span>, call <span class="mono">removeGroup()</span> once first to clear a stale group left by a previous crash, wait briefly, then retry.</li>
+        <li><strong>Never Hardcode <span class="mono">192.168.49.1</span> Blindly:</strong> Prefer <span class="mono">requestConnectionInfo().groupOwnerAddress</span> and interface IP inspection; some ROMs alter the P2P subnet.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./wifi-aware.html">&larr; Prev: Wi-Fi Aware</a>
+      <a href="./nfc.html">Next: NFC HCE &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

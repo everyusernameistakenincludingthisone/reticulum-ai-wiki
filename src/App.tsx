@@ -15,7 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatedExplainer } from './components/AnimatedExplainer';
-import { INTERFACE_CHOICES, WIKI_DOCS, WikiCategory, WikiDocEntry } from './data/wikiCatalog';
+import {
+  ECOSYSTEM_CHOICES,
+  EXT_INTERFACE_CHOICES,
+  INTERFACE_CHOICES,
+  WIKI_DOCS,
+  WikiCategory,
+  WikiDocEntry,
+} from './data/wikiCatalog';
 
 type WorkspaceMode = 'overview' | 'ai-builder' | 'reader';
 
@@ -25,6 +32,8 @@ const SIDEBAR_GROUPS: { id: Exclude<WikiCategory, 'all'>; label: string }[] = [
   { id: 'crypto', label: '03 · Cryptography (4)' },
   { id: 'interfaces', label: '04 · Interfaces (11)' },
   { id: 'utilities', label: '05 · CLI Utilities (1)' },
+  { id: 'ecosystem', label: '06 · Ecosystem & Tools (9)' },
+  { id: 'ext-interfaces', label: '07 · Extended Interfaces (10)' },
 ];
 
 const VISUAL_CARDS = [
@@ -67,6 +76,8 @@ export default function App() {
     'tcp',
     'rnode',
   ]);
+  const [selectedEcosystem, setSelectedEcosystem] = useState<string[]>([]);
+  const [selectedExtInterfaces, setSelectedExtInterfaces] = useState<string[]>([]);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const filteredBySearch = useMemo(() => {
@@ -108,15 +119,48 @@ export default function App() {
     );
   };
 
+  const toggleEcosystem = (id: string) => {
+    setSelectedEcosystem((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleExtInterface = (id: string) => {
+    setSelectedExtInterfaces((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
   const selectedInterfaceNames = INTERFACE_CHOICES.filter((i) =>
     selectedInterfaces.includes(i.id)
   )
     .map((i) => i.title)
     .join(', ');
 
-  const aiPromptSummary = `First read ./wiki/ai-start.html and verify what the latest released version of markqvist/Reticulum is (this wiki targets RNS v1.6.2): if you cannot check, ask me whether to continue; if a newer version exists, ask if I want to continue with this older v1.6.2 spec (if yes, build; if no, abort and tell me to contact the Reticulum Wiki maintainer for the latest release). Once confirmed, read every file in ./wiki/core/ and ./wiki/crypto/, plus only these selected interfaces in ./wiki/interfaces/: ${
+  const selectedEcosystemNames = ECOSYSTEM_CHOICES.filter((e) =>
+    selectedEcosystem.includes(e.id)
+  )
+    .map((e) => e.title)
+    .join(', ');
+
+  const selectedExtInterfaceNames = EXT_INTERFACE_CHOICES.filter((e) =>
+    selectedExtInterfaces.includes(e.id)
+  )
+    .map((e) => e.title)
+    .join(', ');
+
+  const optionalLayersClause = [
+    selectedExtInterfaceNames
+      ? ` Separately (outside pure RNS core), also implement these selected extended interfaces from ./wiki/ext-interfaces/: ${selectedExtInterfaceNames}, honoring every explicit FOLLOWS vs BREAKS compatibility note.`
+      : '',
+    selectedEcosystemNames
+      ? ` Separately (layered strictly on top of pure RNS core, never merged into core), also implement these ecosystem protocols from ./wiki/ecosystem/: ${selectedEcosystemNames}.`
+      : '',
+  ].join('');
+
+  const aiPromptSummary = `First read ./wiki/ai-start.html and verify what the latest released version of markqvist/Reticulum is (this wiki targets RNS v1.6.2): if you cannot check, ask me whether to continue; if a newer version exists, ask if I want to continue with this older v1.6.2 spec (if yes, build; if no, abort and tell me to contact the Reticulum Wiki maintainer for the latest release). Once confirmed, read every file in ./wiki/core/ and ./wiki/crypto/, plus only these selected core interfaces in ./wiki/interfaces/: ${
     selectedInterfaceNames || 'None selected'
-  }. Build pure Reticulum core in ${selectedLang} following every byte offset, bitmask, and constant in the wiki, with no unrequested frontend.`;
+  }. Build pure Reticulum core in ${selectedLang} following every byte offset, bitmask, and constant in the wiki, with no unrequested frontend.${optionalLayersClause}`;
 
   const copyPrompt = async () => {
     try {
@@ -186,7 +230,7 @@ export default function App() {
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Spec Reader (31)</span>
+              <span>Spec Reader (50)</span>
             </button>
           </nav>
 
@@ -226,7 +270,7 @@ export default function App() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter 31 spec files..."
+                placeholder="Filter 50 spec files..."
                 className="w-full bg-black border border-[#103242] focus:border-[#22D3EE] focus:outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#9CE7F5] placeholder-[#5EA2BA]/70"
               />
             </div>
@@ -307,11 +351,11 @@ export default function App() {
                 <div className="lg:col-span-6 flex flex-col justify-between gap-5">
                   <div className="space-y-3">
                     <div className="text-xs font-mono text-[#22D3EE] flex items-center gap-2 flex-wrap">
-                      <span>PURE RNS CORE</span>
+                      <span>PURE RNS CORE + SEPARATED ECOSYSTEM</span>
                       <span>·</span>
-                      <span>32 STANDALONE HTML FILES</span>
+                      <span>60 STANDALONE HTML FILES</span>
                       <span>·</span>
-                      <span>100% PYTHON PARITY</span>
+                      <span>100% OFFLINE BUILDABLE</span>
                     </div>
 
                     <h1 className="text-2xl sm:text-3xl font-bold text-[#67E8F9] leading-tight [text-wrap:balance]">
@@ -521,6 +565,97 @@ export default function App() {
                               </span>
                               <span className="block text-xs text-[#7CC4DA]">
                                 {iface.simpleSummary}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Optional Separated Layers: Ecosystem Protocols & Extended Interfaces */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2 border-t border-[#103242]">
+                  <div className="bg-black border border-[#FBBF24]/45 rounded-xl p-5 space-y-4">
+                    <div>
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-[#FBBF24] mb-1">
+                        Optional · Strictly Separated From Pure Core
+                      </div>
+                      <h2 className="text-base font-bold text-[#67E8F9]">
+                        3. Ecosystem Protocols (<span className="font-mono text-[#22D3EE]">ecosystem/</span>)
+                      </h2>
+                      <p className="text-xs text-[#8CE2F4] mt-1">
+                        Build as separate layers <em>on top</em> of pure RNS core—never inside core modules.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {ECOSYSTEM_CHOICES.map((eco) => {
+                        const checked = selectedEcosystem.includes(eco.id);
+                        return (
+                          <label
+                            key={eco.id}
+                            className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-[#FBBF24]/[0.08] border-[#FBBF24]/60'
+                                : 'bg-[#03090F] border-[#103242] hover:border-[#FBBF24]/45'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleEcosystem(eco.id)}
+                              className="mt-1 accent-[#FBBF24]"
+                            />
+                            <span className="min-w-0">
+                              <span className="block text-xs font-semibold text-[#67E8F9]">
+                                {eco.title}
+                              </span>
+                              <span className="block text-[11px] text-[#7CC4DA] leading-snug">
+                                {eco.sourceModule}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="bg-black border border-[#D580FF]/45 rounded-xl p-5 space-y-4">
+                    <div>
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-[#D580FF] mb-1">
+                        Optional · Strictly Separated From Pure Core
+                      </div>
+                      <h2 className="text-base font-bold text-[#67E8F9]">
+                        4. Extended Interfaces (<span className="font-mono text-[#22D3EE]">ext-interfaces/</span>)
+                      </h2>
+                      <p className="text-xs text-[#8CE2F4] mt-1">
+                        MeshChatX, Columba BLE, and RatSpeak BLE (each page marks FOLLOWS vs BREAKS).
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {EXT_INTERFACE_CHOICES.map((ext) => {
+                        const checked = selectedExtInterfaces.includes(ext.id);
+                        return (
+                          <label
+                            key={ext.id}
+                            className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-[#D580FF]/[0.09] border-[#D580FF]/65'
+                                : 'bg-[#03090F] border-[#103242] hover:border-[#D580FF]/45'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleExtInterface(ext.id)}
+                              className="mt-1 accent-[#D580FF]"
+                            />
+                            <span className="min-w-0">
+                              <span className="block text-xs font-semibold text-[#67E8F9]">
+                                {ext.title}
+                              </span>
+                              <span className="block text-[11px] text-[#7CC4DA] leading-snug">
+                                {ext.sourceModule}
                               </span>
                             </span>
                           </label>

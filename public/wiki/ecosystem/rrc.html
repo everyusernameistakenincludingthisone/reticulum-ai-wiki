@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RRC (Reticulum Relay Chat) — rrcd v0.3.2 Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./radio.html">&larr; Radio</a>
+        <a href="./nomadnet.html">Next: NomadNet &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / rrc.html · Upstream: kc1awv/rrcd v0.3.2 (Separated from Core)</p>
+    <h1>RRC — Reticulum Relay Chat (v0.3.2)</h1>
+    <p class="lead">
+      Think of RRC like an old-school IRC chatroom built specifically for tiny low-bandwidth radios! You open an encrypted Link straight to a chat hub, say HELLO, join a room name, and every message you type gets echoed to everyone currently inside — with zero database history stored on the server.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      RRC is an ecosystem group-chat protocol (reference daemon <span class="mono">kc1awv/rrcd v0.3.2</span>, implemented natively by NomadNet, MeshChatX, Eridanus, and <span class="mono">rrc-tui</span>). It runs directly over RNS <span class="mono">Link</span> packets using <strong>CBOR</strong> (RFC 8949) with unsigned integer map keys — NOT MessagePack!
+    </div>
+
+    <h2>1. Core Constants &amp; Fixed Hub Destination</h2>
+    <ul>
+      <li><strong>Protocol Version:</strong> <span class="mono">RRC_VERSION = 1</span></li>
+      <li><strong>Fixed Hub Destination Name:</strong> <span class="mono">rrc.hub</span> (<span class="mono">SINGLE</span> destination — <span class="mono">rrcd v0.3.2</span> forbids overrides so discovery stays universal across clients).</li>
+      <li><strong>Wire Encoding:</strong> Standard CBOR map (<span class="mono">cbor2.dumps</span>) with strictly <strong>unsigned integer keys</strong>.</li>
+      <li><strong>Transport:</strong> Encrypted RNS <span class="mono">Link</span> packets. Clients must call <span class="mono">link.identify()</span>; message history is <strong>ephemeral</strong> (relay and discard).</li>
+    </ul>
+
+    <h2>2. CBOR Envelope Schema (<span class="mono">rrcd/envelope.py</span>)</h2>
+    <table>
+      <thead>
+        <tr><th>Key</th><th>Constant</th><th>Type</th><th>Required?</th><th>Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0</span></td><td><span class="mono">K_V</span></td><td>uint</td><td>Required</td><td>Protocol version (must equal <span class="mono">1</span>).</td></tr>
+        <tr><td><span class="mono">1</span></td><td><span class="mono">K_T</span></td><td>uint</td><td>Required</td><td>Message type opcode (see table below).</td></tr>
+        <tr><td><span class="mono">2</span></td><td><span class="mono">K_ID</span></td><td>bytes</td><td>Required</td><td>Random 8-byte message identifier (<span class="mono">os.urandom(8)</span>).</td></tr>
+        <tr><td><span class="mono">3</span></td><td><span class="mono">K_TS</span></td><td>uint</td><td>Required</td><td>Unix timestamp in <strong>milliseconds</strong> (unsigned).</td></tr>
+        <tr><td><span class="mono">4</span></td><td><span class="mono">K_SRC</span></td><td>bytes</td><td>Required</td><td>Sender Reticulum identity hash bytes.</td></tr>
+        <tr><td><span class="mono">5</span></td><td><span class="mono">K_ROOM</span></td><td>text string</td><td>Optional</td><td>Normalized target room name (e.g., <span class="mono">"general"</span>).</td></tr>
+        <tr><td><span class="mono">6</span></td><td><span class="mono">K_BODY</span></td><td>any CBOR</td><td>Optional</td><td>Message body (text, map for HELLO/WELCOME/RESOURCE, etc.).</td></tr>
+        <tr><td><span class="mono">7</span></td><td><span class="mono">K_NICK</span></td><td>text string</td><td>Optional</td><td>Advisory sender nickname (added to <span class="mono">JOINED</span>/<span class="mono">PARTED</span> member fanout in v0.3.2!).</td></tr>
+        <tr><td><span class="mono">8</span></td><td><span class="mono">K_DST</span></td><td>bytes</td><td>Optional</td><td>Full destination identity hash for direct <span class="mono">NOTICE</span> delivery (added in v0.3.1!).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>3. Complete Message Type Opcodes (<span class="mono">rrcd/constants.py</span>)</h2>
+    <table>
+      <thead>
+        <tr><th>Value</th><th>Type</th><th>Direction</th><th>Behavior &amp; Body Structure</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">1</span></td><td><span class="mono">T_HELLO</span></td><td>Client &rarr; Hub</td><td>First message after Link setup. Body map: <span class="mono">{0: client_name, 1: client_ver, 2: caps_map}</span>. (Key <span class="mono">64</span> is legacy pre-spec nick; prefer envelope key <span class="mono">K_NICK=7</span>.)</td></tr>
+        <tr><td><span class="mono">2</span></td><td><span class="mono">T_WELCOME</span></td><td>Hub &rarr; Client</td><td>Accepts session. Body map: <span class="mono">{0: hub_name, 1: hub_ver, 2: caps_map, 3: limits_map}</span>.</td></tr>
+        <tr><td><span class="mono">10</span></td><td><span class="mono">T_JOIN</span></td><td>Client &rarr; Hub</td><td>Join room specified in <span class="mono">K_ROOM</span>.</td></tr>
+        <tr><td><span class="mono">11</span></td><td><span class="mono">T_JOINED</span></td><td>Hub &rarr; Client(s)</td><td>Confirms join to actor (unchanged); fanned out to existing room members with advisory <span class="mono">K_NICK = 7</span>!</td></tr>
+        <tr><td><span class="mono">12</span></td><td><span class="mono">T_PART</span></td><td>Client &rarr; Hub</td><td>Leave room in <span class="mono">K_ROOM</span>.</td></tr>
+        <tr><td><span class="mono">13</span></td><td><span class="mono">T_PARTED</span></td><td>Hub &rarr; Client(s)</td><td>Confirms leave; fanned out to room members (including on disconnect) with advisory <span class="mono">K_NICK = 7</span>.</td></tr>
+        <tr><td><span class="mono">20</span></td><td><span class="mono">T_MSG</span></td><td>Both</td><td>Chat message in <span class="mono">K_ROOM</span> with UTF-8 string body <span class="mono">K_BODY</span>.</td></tr>
+        <tr><td><span class="mono">21</span></td><td><span class="mono">T_NOTICE</span></td><td>Both</td><td>System notice or room notice. If <span class="mono">K_DST = 8</span> is set (and <span class="mono">K_ROOM</span> is omitted!), delivers directly to that identity hash. Mixed <span class="mono">K_ROOM + K_DST</span> or offline destination returns <span class="mono">T_ERROR</span>!</td></tr>
+        <tr><td><span class="mono">22</span></td><td><span class="mono">T_ACTION</span></td><td>Both</td><td>IRC <span class="mono">/me</span>-style action message in <span class="mono">K_ROOM</span>.</td></tr>
+        <tr><td><span class="mono">30</span></td><td><span class="mono">T_PING</span></td><td>Both</td><td>Keepalive ping envelope.</td></tr>
+        <tr><td><span class="mono">31</span></td><td><span class="mono">T_PONG</span></td><td>Both</td><td>Keepalive pong echoing ping ID/timestamp.</td></tr>
+        <tr><td><span class="mono">40</span></td><td><span class="mono">T_ERROR</span></td><td>Hub &rarr; Client</td><td>Error notification describing rejected envelope, limit, or missing target.</td></tr>
+        <tr><td><span class="mono">50</span></td><td><span class="mono">T_RESOURCE_ENVELOPE</span></td><td>Both</td><td>Announces a large RNS <span class="mono">Resource</span> transfer (MOTD, long notice, or binary blob) over the same Link.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. Nested Maps: Capabilities, Limits &amp; Resource Envelope</h2>
+    <table>
+      <thead>
+        <tr><th>Map</th><th>Key</th><th>Constant</th><th>Default / Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">CAPS</span></td><td><span class="mono">0 / 1 / 2</span></td><td><span class="mono">CAP_RESOURCE_ENVELOPE</span>, <span class="mono">CAP_ACTION</span>, <span class="mono">CAP_DIRECT_NOTICE</span></td><td>Advisory feature flags in <span class="mono">WELCOME[2]</span> &amp; <span class="mono">HELLO[2]</span>.</td></tr>
+        <tr><td><span class="mono">LIMITS</span></td><td><span class="mono">0</span></td><td><span class="mono">B_LIMIT_MAX_NICK_BYTES</span></td><td><span class="mono">32</span> bytes</td></tr>
+        <tr><td><span class="mono">LIMITS</span></td><td><span class="mono">1</span></td><td><span class="mono">B_LIMIT_MAX_ROOM_NAME_BYTES</span></td><td><span class="mono">64</span> bytes</td></tr>
+        <tr><td><span class="mono">LIMITS</span></td><td><span class="mono">2</span></td><td><span class="mono">B_LIMIT_MAX_MSG_BODY_BYTES</span></td><td><span class="mono">350</span> bytes (fits single Link packet MDU!)</td></tr>
+        <tr><td><span class="mono">LIMITS</span></td><td><span class="mono">3</span></td><td><span class="mono">B_LIMIT_MAX_ROOMS_PER_SESSION</span></td><td><span class="mono">32</span> rooms</td></tr>
+        <tr><td><span class="mono">LIMITS</span></td><td><span class="mono">4</span></td><td><span class="mono">B_LIMIT_RATE_LIMIT_MSGS_PER_MINUTE</span></td><td><span class="mono">240</span> msgs/min</td></tr>
+        <tr><td><span class="mono">RES_ENV</span></td><td><span class="mono">0..4</span></td><td><span class="mono">B_RES_ID, KIND, SIZE, SHA256, ENCODING</span></td><td>Kinds: <span class="mono">"notice"</span>, <span class="mono">"motd"</span>, <span class="mono">"blob"</span>. Hub caps: <span class="mono">max_resource_bytes = 262,144 (256 KiB)</span>, <span class="mono">max_pending = 8</span>, <span class="mono">ttl = 30s</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>5. Hub &amp; Client State Machine</h2>
+    <ol>
+      <li><strong>Link Open:</strong> Client connects to <span class="mono">rrc.hub</span>, calls <span class="mono">link.identify()</span>, and sends CBOR <span class="mono">T_HELLO</span>.</li>
+      <li><strong>Welcome Gate:</strong> Hub rejects any non-HELLO message before handshake, validates <span class="mono">K_V == 1</span> and banned/trusted identity lists, then replies with <span class="mono">T_WELCOME</span> carrying <span class="mono">CAPS</span> and <span class="mono">LIMITS</span>.</li>
+      <li><strong>Room Lifecycle:</strong> Client sends <span class="mono">T_JOIN</span> &rarr; Hub sends <span class="mono">T_JOINED</span> (plus optional chunked <span class="mono">T_NOTICE</span> MOTD, max 512 chars/chunk, or Resource). Messages sent as <span class="mono">T_MSG</span> / <span class="mono">T_ACTION</span> are relayed to all other session links in that room.</li>
+      <li><strong>Disconnect / Cleanup:</strong> When a Link closes, Hub removes the session from all rooms and fans out <span class="mono">T_PARTED</span> with <span class="mono">K_NICK</span> to remaining members. Room registry entries expire after <span class="mono">30 days</span>; invites expire after <span class="mono">900 s</span>.</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Do <strong>not</strong> encode RRC envelopes in MessagePack or JSON — official hubs only speak CBOR with unsigned integer map keys.</li>
+        <li>Do <strong>not</strong> override the destination namespace away from <span class="mono">rrc.hub</span> or clients will not discover your hub.</li>
+        <li>Do <strong>not</strong> accept mixed <span class="mono">K_ROOM</span> + <span class="mono">K_DST</span> on <span class="mono">T_NOTICE</span>; return <span class="mono">T_ERROR</span> immediately.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./radio.html">&larr; Radio</a>
+      <a href="./nomadnet.html">Next: NomadNet &amp; Micron &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

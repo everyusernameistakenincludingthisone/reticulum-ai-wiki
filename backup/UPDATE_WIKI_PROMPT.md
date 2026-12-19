@@ -31,13 +31,30 @@ Inspect EVERY module below line-by-line (constants, byte offsets, bitmasks, conf
 - **Crypto (`public/wiki/crypto/`):** `X25519.py`, `Ed25519.py`, `HKDF.py`, `Hashes.py`, `Token.py` (trimmed 48B overhead, key split `HMAC[0..32] + AES[32..64]`).
 - **Interfaces (`public/wiki/interfaces/`):** `Interface.py` (all universal `[interfaces]` keys, burst/egress defaults, 7 modes, IFAC math) + `LocalInterface.py`, `AutoInterface.py`, `TCPInterface.py`, `BackboneInterface.py`, `UDPInterface.py`, `RNodeInterface.py`, `RNodeMultiInterface.py`, `SerialInterface.py`, `KISSInterface.py`, `AX25KISSInterface.py`, `PipeInterface.py`, `I2PInterface.py`, `WeaveInterface.py` (note any newly added official interfaces in `RNS/Interfaces/` and add dedicated `.html` pages + `wiki-nav.js` & `wikiCatalog.ts` entries if upstream introduces new ones).
 - **Utilities (`public/wiki/utilities/utilities.html`):** All CLI tools in `RNS/Utilities/` — exact flags, defaults, container formats, and wire RPC paths.
+- **Separated Ecosystem Protocols & Tools (`public/wiki/ecosystem/` — keep strictly outside Pure RNS Core; open cross-client protocols only):**
+  - `lxmf.html` ← `markqvist/LXMF` (baseline: `v1.3.2` — Paper `lxm://` + `lxma://` inside Delivery Methods, Propagation Node `lxmf.propagation` / `lxmd` inside LXMF)
+  - `lxst.html` + `radio.html` ← `markqvist/LXST` (baseline: `v0.6.0`)
+  - `rrc.html` ← `kc1awv/rrcd` (baseline: `v0.3.2`)
+  - `nomadnet.html` ← `markqvist/NomadNet` (baseline: `v1.5.2`)
+  - `retibbs.html` ← `kc1awv/RetiBBS` (baseline: commit `7c26d2c`)
+  - `rns-filesync.html` ← `Quad4-Software/RNS-Filesync`
+  - `telemetry-maps.html` ← Sideband `sense.py` + MeshChatX `telemetry_utils.py` + MBTiles / MQTT
+  - `lrgp.html` ← `ratspeak/lrgp-py` & `ratspeak/lrgp-rs` (Spec `v0.4`)
+  - `rch.html` ← `FreeTAKTeam/Reticulum-Community-Hub` (R3AKT mission/checklist/EAM/topic coordination over LXMF `0x09`)
+  - `rnview.html` ← `markqvist/rnview` (standalone remote camera WebP RPC `/image`)
+  - Do NOT duplicate `rnsh` or `rngit` (already documented in `utilities/utilities.html`), and do NOT add client-specific internals (e.g., MeshChatX-only WASM/Bergamot/wheel-repo/voicemail).
+- **Separated Extended Non-Core Interfaces (`public/wiki/ext-interfaces/` — keep strictly outside Pure RNS Core; ONE dedicated page per independent interface):**
+  - `yggdrasil.html`, `hotspot.html`, `wifi-join.html`, `wifi-aware.html`, `wifi-direct.html`, `nfc.html`, `satellite.html` ← `Quad4-Software/MeshChatX` (`v5.0.0`) + `yggdrasil-network/yggdrasil-go` (`v0.5.x`)
+  - `bluetooth.html` ← `ratspeak/rsReticulum` (`v1.6.0`, `ble_peer.rs` ONLY — single peer-to-peer BLE standard; NO Columba duplicate, NO BLE RNode!)
+  - `websocket.html`, `https.html`, `quic.html`, `webtransport.html`, `dns-rendezvous.html`, `iodine-dns.html`, `vsock.html`, `modem73.html`, `sdr.html` ← `Quad4-Software/Reticulum-Go` + Reticulum Discussion #1002
+  - For every extended interface, verify and explicitly state whether the wiki **FOLLOWS upstream** OR **INTENTIONALLY BREAKS compatibility** (and why).
 
 ### 3. Strict Authoring & Aesthetic Rules (Do Not Violate)
 1. **ZERO Code Snippets in Wiki HTML:** Never put `<pre>` blocks or source code dumps anywhere inside `public/wiki/**/*.html`. Describe every structure, wire frame, formula, and byte offset cleanly in tables and prose.
 2. **Kid-Friendly `.lead` + Exact Technical Body:** Every page opens with an intuitive 10-year-old-friendly `.lead` paragraph, then exact bit-level wire specs and Do/Do-Not callout boxes (`.box-good` / `.box-bad` / `.box-warn` / `.box-cyan`).
-3. **Pure RNS Core Scope Only:** Keep zero unrequested web dashboards or custom app protocols; keep all relative links and `wiki-nav.js` sidebar tree synchronized across all pages.
+3. **Strict Core Separation:** Never merge `ecosystem/` or `ext-interfaces/` logic into Pure RNS Core (`core/`, `crypto/`, `interfaces/`, `utilities/`). Keep all relative links and `wiki-nav.js` sidebar tree synchronized across all 60 pages.
 4. **Preserve Theme:** Pure `#000000` canvas, restful cyan text/headings (no blinding `#ffffff` white), neon purple hyperlinks (`#d946ef`), and glowing neon green/red/cyan/amber boxes.
-5. **Version Baseline Sync:** Update the audited version tag (`vX.Y.Z`) inside `public/wiki/ai-start.html`, `src/App.tsx`, and `src/data/wikiCatalog.ts`.
+5. **Version Baseline Sync:** Update audited version tags inside `public/wiki/ai-start.html`, `public/wiki/ecosystem/*.html`, `public/wiki/ext-interfaces/*.html`, `src/App.tsx`, and `src/data/wikiCatalog.ts`.
 6. **Regenerate Backup:** Rebuild `backup/reticulum-pure-core-wiki.adoc` from `public/wiki/**/*.html` (keep `backup/` strictly outside `public/` and `dist/` so it stays on GitHub without publishing onto the website).
 
 ### 4. Mandatory Automated Verification Before Finishing

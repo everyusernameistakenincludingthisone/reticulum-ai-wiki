@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bluetooth LE Peer Interface — Single Ecosystem Standard (RatSpeak rsReticulum v1.6.0)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./satellite.html">&larr; Satellite</a>
+        <a href="./websocket.html">Next: WebSocket &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / bluetooth.html · Selected Standard: ratspeak/rsReticulum v1.6.0 (ble_peer.rs)</p>
+    <h1>Bluetooth LE Peer-to-Peer Interface (Extended Ecosystem)</h1>
+    <p class="lead">
+      This is the <strong>one single Bluetooth interface</strong> for passing Reticulum packets directly between nearby phones, laptops, and handheld devices—no Wi-Fi router, no pairing PIN, and no leaking who you are to strangers scanning Bluetooth ads. (It is strictly for <em>peer-to-peer device networking</em>, not for connecting to RNode LoRa hardware over Bluetooth.)
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      Bluetooth LE Peer transport is an <strong>extended ecosystem interface</strong>, completely outside pure Reticulum (<span class="mono">markqvist/Reticulum v1.6.2</span>). Core Packet, Link, Transport, and Identity bytes remain untouched.
+    </div>
+
+    <div class="box-good">
+      <span class="box-title">Winner Chosen: RatSpeak (<span class="mono">rsReticulum v1.6.0</span>) — Intentionally Replaces Columba BLE</span>
+      After comparing both real-world BLE implementations online (<span class="mono">ratspeak/rsReticulum</span> vs. <span class="mono">torlando-tech/ble-reticulum</span> used by Columba), this wiki standardizes on <strong>ONE protocol: RatSpeak BLE Peer (<span class="mono">13370001-...</span>)</strong> and intentionally breaks wire compatibility with Columba’s older <span class="mono">37145b00-...</span> format:
+      <ul>
+        <li><strong>Fixes MAC-Rotation Privacy Leak:</strong> Columba exposes a static readable 16-byte Identity GATT characteristic (<span class="mono">...e6</span>) that lets anyone nearby track your phone forever even when iOS/Android rotates Bluetooth MAC addresses. RatSpeak leaves <span class="mono">13370004-...</span> <strong>unregistered</strong>.</li>
+        <li><strong>Blocks Spoofed Identities:</strong> Columba accepts an unverified raw 16-byte write on RX to bind peer identity. RatSpeak binds identity <em>only</em> after receiving a directly-originated, Ed25519 signature-verified LXMF delivery announce.</li>
+        <li><strong>Stops Memory-Exhaustion DoS:</strong> Columba allows up to <span class="mono">65,535</span> fragments with no byte cap. RatSpeak enforces <span class="mono">MAX_FRAGMENTS = 64</span> and <span class="mono">REASSEMBLY_BYTE_CAP = 1,000</span> bytes.</li>
+        <li><strong>Adds Keepalive &amp; Loop Control:</strong> Single-byte <span class="mono">0x00</span> keepalive every <span class="mono">15s</span>, strict <span class="mono">START/CONTINUE/END</span> index checks, <span class="mono">30s</span> anti-loop suppression, and reconnect backoff.</li>
+      </ul>
+    </div>
+
+    <h2>1. Exact GATT Service &amp; Characteristic UUIDs</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Role</th>
+          <th>Exact 128-bit UUID</th>
+          <th>Properties</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Primary Service</td>
+          <td><span class="mono">13370001-c7cb-4de2-98de-5d87fa06443d</span></td>
+          <td>Primary Service</td>
+          <td>Advertised in the BLE beacon. No OS bonding/pairing PIN required.</td>
+        </tr>
+        <tr>
+          <td>RX Characteristic</td>
+          <td><span class="mono">13370002-c7cb-4de2-98de-5d87fa06443d</span></td>
+          <td><span class="mono">WRITE_WITHOUT_RESPONSE</span> / <span class="mono">WRITE</span></td>
+          <td>Peer writes incoming fragmented RNS packets (and <span class="mono">0x00</span> keepalives) here.</td>
+        </tr>
+        <tr>
+          <td>TX Characteristic</td>
+          <td><span class="mono">13370003-c7cb-4de2-98de-5d87fa06443d</span></td>
+          <td><span class="mono">NOTIFY</span></td>
+          <td>Peer subscribes via CCCD to receive outgoing fragmented RNS packets (and <span class="mono">0x00</span> keepalives).</td>
+        </tr>
+        <tr>
+          <td>Reserved Slot</td>
+          <td><span class="mono">13370004-c7cb-4de2-98de-5d87fa06443d</span></td>
+          <td><strong>DO NOT REGISTER</strong></td>
+          <td>Intentionally omitted to protect Bluetooth privacy against passive trackers.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Exact Fragmentation Framing &amp; Collision Rule</h2>
+    <p>Every fragmented BLE frame begins with a <strong>5-byte big-endian header</strong>: <span class="mono">[type: 1B][seq: uint16 BE][total: uint16 BE]</span> followed by raw packet slice bytes (max slice = <span class="mono">effective_att_payload - 5</span>):</p>
+    <table>
+      <thead>
+        <tr>
+          <th><span class="mono">type</span></th>
+          <th>Name</th>
+          <th>Exact Validation Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">0x00</span></td>
+          <td>Keepalive / Legacy Raw</td>
+          <td>A <strong>1-byte frame <span class="mono">[0x00]</span></strong> is a keepalive: reset peer idle timer and discard. Do <strong>not</strong> emit multi-byte legacy <span class="mono">0x00</span> lone frames when sending; accept only if decoding legacy peers.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x01</span></td>
+          <td><span class="mono">START</span></td>
+          <td>Require <span class="mono">seq == 0</span> and <span class="mono">2 &lt;= total &lt;= 64</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x02</span></td>
+          <td><span class="mono">CONTINUE</span></td>
+          <td>Require <span class="mono">3 &lt;= total &lt;= 64</span> and <span class="mono">0 &lt; seq &lt; total - 1</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">0x03</span></td>
+          <td><span class="mono">END</span></td>
+          <td>Require <span class="mono">2 &lt;= total &lt;= 64</span> and <span class="mono">seq == total - 1</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>Small-Packet Collision Rule:</strong> When a packet fits inside one ATT payload (<span class="mono">MTU - 3</span>) and its byte <span class="mono">0</span> equals <span class="mono">0x00</span>, <span class="mono">0x01</span>, <span class="mono">0x02</span>, or <span class="mono">0x03</span>, split and wrap it as a <strong>2-frame <span class="mono">START</span> (<span class="mono">seq=0, total=2</span>) + <span class="mono">END</span> (<span class="mono">seq=1, total=2</span>)</strong> sequence so receivers can never confuse RNS Header flags with a fragment type byte.</p>
+
+    <h2>3. Exact Runtime Constants &amp; State Machine</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Exact Value</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">TARGET_MTU</span></td><td><span class="mono">517</span> bytes</td><td>Requested GATT MTU; usable ATT payload = <span class="mono">MTU - 3</span>, clamped floor <span class="mono">20</span> bytes.</td></tr>
+        <tr><td><span class="mono">MAX_FRAGMENTS</span></td><td><span class="mono">64</span></td><td>Hard max fragment count per reassembly (drop invalid headers).</td></tr>
+        <tr><td><span class="mono">REASSEMBLY_BYTE_CAP</span></td><td><span class="mono">1,000</span> bytes</td><td>2 &times; 500B RNS MTU ceiling; abort oversized reassemblies immediately.</td></tr>
+        <tr><td><span class="mono">SERVER_STREAM_CAP</span></td><td><span class="mono">16</span></td><td>Max simultaneous inbound peripheral reassembly streams.</td></tr>
+        <tr><td><span class="mono">FRAGMENT_TIMEOUT</span></td><td><span class="mono">30s</span></td><td>Expire incomplete fragment buffers.</td></tr>
+        <tr><td><span class="mono">KEEPALIVE_INTERVAL</span></td><td><span class="mono">15s</span></td><td>Transmit single <span class="mono">0x00</span> byte when idle.</td></tr>
+        <tr><td><span class="mono">KEEPALIVE_MAX_MISSES</span></td><td><span class="mono">3</span></td><td>Disconnect silent peer after 3 missed intervals (45s).</td></tr>
+        <tr><td><span class="mono">MAX_PEERS</span></td><td><span class="mono">7</span></td><td>Max concurrent connected BLE peers.</td></tr>
+        <tr><td><span class="mono">MIN_RSSI</span></td><td><span class="mono">-85</span> dBm</td><td>Skip weak beacons to avoid rapid connect/disconnect thrashing.</td></tr>
+        <tr><td><span class="mono">SCAN_ACTIVE_INTERVAL</span></td><td><span class="mono">5s</span></td><td>Scan interval when seeking peers.</td></tr>
+        <tr><td><span class="mono">SCAN_IDLE_INTERVAL</span></td><td><span class="mono">30s</span></td><td>Power-saving scan interval when idle or at peer cap.</td></tr>
+        <tr><td><span class="mono">ADAPTER_RETRY_INTERVAL</span></td><td><span class="mono">15s</span></td><td>Retry interval if Bluetooth adapter is powered off.</td></tr>
+        <tr><td><span class="mono">BLE_FRAGMENT_PACING</span></td><td><span class="mono">8ms</span></td><td>Delay between consecutive fragment writes preventing TX queue drops.</td></tr>
+        <tr><td><span class="mono">PEER_WRITE_TIMEOUT</span></td><td><span class="mono">5s</span></td><td>Drop hung peer connection if write exceeds 5s.</td></tr>
+        <tr><td><span class="mono">RECONNECT_BACKOFF_FAILURES</span></td><td><span class="mono">3</span> failures</td><td>Trigger cooldown after 3 consecutive failed connects.</td></tr>
+        <tr><td><span class="mono">RECONNECT_BACKOFF_DURATION</span></td><td><span class="mono">300s</span> (5 min)</td><td>Cooldown duration before retrying a failing peer address.</td></tr>
+        <tr><td><span class="mono">RECONNECT_PRUNE_AFTER</span></td><td><span class="mono">600s</span> (10 min)</td><td>Prune stale backoff map entries.</td></tr>
+        <tr><td><span class="mono">ANTI_LOOP_TTL</span></td><td><span class="mono">30s</span></td><td>Deduplicate forwarded packet hashes across connected BLE peers for 30s.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. Step-by-Step Peer Connection Flow</h2>
+    <ol>
+      <li><strong>Dual Role (Scan + Advertise):</strong> Advertise Service UUID <span class="mono">13370001-...</span> (no device name or identity hash in ad payload!) while scanning with <span class="mono">MIN_RSSI &gt;= -85 dBm</span>.</li>
+      <li><strong>Connect &amp; Negotiate:</strong> Skip OS pairing/bonding. Request MTU <span class="mono">517</span>, discover RX (<span class="mono">13370002-...</span>) and TX (<span class="mono">13370003-...</span>), enable CCCD notifications on TX.</li>
+      <li><strong>Deduplicate Dual Links:</strong> When two peers connect simultaneously in both directions, keep one canonical active link (or suppress echoes with the <span class="mono">30s</span> <span class="mono">ANTI_LOOP_TTL</span> packet hash cache).</li>
+      <li><strong>Bind Identity Lazily:</strong> Wait until a valid, signature-verified Reticulum packet/announce arrives from that peer before associating any mesh address with the link. Never trust raw unverified ID bytes.</li>
+      <li><strong>Send &amp; Pace:</strong> Fragment packets exceeding <span class="mono">MTU - 3</span> (or colliding on byte <span class="mono">0</span>), send with <span class="mono">8ms</span> inter-fragment pacing and <span class="mono">5s</span> write timeout. Send <span class="mono">0x00</span> after <span class="mono">15s</span> idle; tear down after <span class="mono">3</span> missed intervals.</li>
+    </ol>
+
+    <div class="box-bad">
+      <span class="box-title">Strict Scope &amp; Security Rules</span>
+      <ul>
+        <li>Do <strong>not</strong> register UUID <span class="mono">13370004-...</span> or expose a static Identity characteristic.</li>
+        <li>Do <strong>not</strong> trigger Android/iOS Bluetooth PIN pairing dialogs.</li>
+        <li>Do <strong>not</strong> put BLE-to-RNode serial bridging here — hardware LoRa radios belong under core <a href="../interfaces/rnode.html">interfaces/rnode.html</a>.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./satellite.html">&larr; Prev: Satellite</a>
+      <a href="./websocket.html">Next: WebSocket Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NFC HCE Interface — Extended Interface Spec (MeshChatX v5.0.0)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./wifi-direct.html">&larr; Wi-Fi Direct</a>
+        <a href="./satellite.html">Next: Satellite &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / nfc.html · Upstream: Quad4-Software/MeshChatX v5.0.0 (NfcShareService.java + apduservice.xml)</p>
+    <h1>NFC Out-of-Band Handoff Interface (Extended Ecosystem)</h1>
+    <p class="lead">
+      Tapping two phones back-to-back is like whispering a secret Wi-Fi password or contact card right into a friend’s ear across 2 centimeters—impossible to sniff from down the street. NFC in MeshChatX is <strong>only</strong> for quick tap-to-share handoffs (like <span class="mono">WIFI:</span> credentials or contact URIs), never for streaming Reticulum packets or sharing private keys.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      NFC HCE is an <strong>out-of-band bootstrap helper</strong> from MeshChatX v5.0.0, completely outside pure Reticulum (<span class="mono">markqvist/Reticulum v1.6.2</span>). It never registers as a Reticulum Transport routing interface. After exchanging bootstrap text (e.g. a <span class="mono">WIFI:</span> hotspot URI or LXMF contact link), actual RNS traffic moves over Wi-Fi, LoRa, BLE, or TCP.
+    </div>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS MeshChatX v5.0.0 ISO-DEP HCE Verbatim</span>
+      This spec <strong>FOLLOWS</strong> MeshChatX v5.0.0’s proprietary ISO-DEP Host Card Emulation (HCE) AID (<span class="mono">F04D43585331</span>) and chunked APDU protocol. MeshChatX deliberately chose HCE instead of Android Beam because Google removed Android Beam in Android 10. For passive plastic NFC stickers, you may optionally write the same UTF-8 string as an NDEF URI/Text record as a non-breaking helper.
+    </div>
+
+    <h2>1. Exact HCE Registration &amp; Constants</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant / Setting</th>
+          <th>Exact Value</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Proprietary AID</td>
+          <td><span class="mono">F04D43585331</span> (6 bytes)</td>
+          <td><span class="mono">0xF0</span> proprietary prefix + ASCII <span class="mono">"MCXS1"</span> (<span class="mono">4D 43 58 53 31</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">apduservice.xml</span> Category</td>
+          <td><span class="mono">category="other"</span></td>
+          <td>Non-payment AID group so Android never conflicts with Google Pay / bank cards.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">requireDeviceUnlock</span></td>
+          <td><span class="mono">false</span></td>
+          <td>Configured in <span class="mono">res/xml/apduservice.xml</span>. (App policy should still clear sensitive payloads when stopping share mode.)</td>
+        </tr>
+        <tr>
+          <td>Payload Header Magic</td>
+          <td><span class="mono">MCX1</span> (4 ASCII bytes: <span class="mono">4D 43 58 31</span>)</td>
+          <td>Prepended only to the first response chunk returned by <span class="mono">SELECT AID</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_PAYLOAD</span></td>
+          <td><span class="mono">2048</span> bytes (UTF-8)</td>
+          <td>Hard cap on outbound/inbound bootstrap payload size. Reject anything larger.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_RESPONSE_DATA</span></td>
+          <td><span class="mono">245</span> bytes</td>
+          <td>Max APDU data field per response (excluding 2-byte status word <span class="mono">90 00</span>). Keeps compatibility with short-frame ISO-DEP controllers.</td>
+        </tr>
+        <tr>
+          <td>First Chunk Max Payload</td>
+          <td><span class="mono">239</span> bytes (<span class="mono">245 - 6</span>)</td>
+          <td>Leaves 6 bytes for <span class="mono">"MCX1"</span> (4B) + <span class="mono">total_len</span> (2B big-endian uint16).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">INS_GET_NEXT</span></td>
+          <td><span class="mono">0x02</span></td>
+          <td>Instruction byte sent by reader to fetch subsequent chunks.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">SW_OK</span></td>
+          <td><span class="mono">90 00</span></td>
+          <td>Success status word appended to every valid response.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">SW_NOT_FOUND</span></td>
+          <td><span class="mono">6A 82</span></td>
+          <td>Returned if AID unknown, no payload loaded, or unrecognized instruction.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Exact APDU Wire Exchange</h2>
+    <p>Every command flows from the <strong>Reader</strong> (Android <span class="mono">IsoDep</span>) to the <strong>Sender</strong> (Android <span class="mono">HostApduService</span>):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>Command APDU (Reader &rarr; HCE)</th>
+          <th>Response APDU (HCE &rarr; Reader)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1. Select AID</td>
+          <td><span class="mono">00 A4 04 00 06 F0 4D 43 58 53 31</span></td>
+          <td>If ready: <span class="mono">[4D 43 58 31][total_len: uint16 BE][payload[0..min(239, total_len)]][90 00]</span>.<br/>If no active share payload: <span class="mono">6A 82</span>.</td>
+        </tr>
+        <tr>
+          <td>2. Fetch Next Chunk (repeat)</td>
+          <td><span class="mono">00 02 00 00</span> (CLA=<span class="mono">0x00</span>, INS=<span class="mono">0x02</span>, P1=<span class="mono">0x00</span>, P2=<span class="mono">0x00</span>)</td>
+          <td>While offset &lt; <span class="mono">total_len</span>: <span class="mono">[payload[offset..min(offset+245, total_len)]][90 00]</span>.<br/>When offset &ge; <span class="mono">total_len</span>: empty data + <span class="mono">90 00</span>.</td>
+        </tr>
+        <tr>
+          <td>3. Unknown / Error</td>
+          <td>Any other APDU header</td>
+          <td><span class="mono">6A 82</span> (<span class="mono">SW_NOT_FOUND</span>) and reset cursor state.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Reader &amp; Sender State Machines</h2>
+    <ul>
+      <li><strong>Sender (HCE Service):</strong> Hold a byte array <span class="mono">activePayload</span> (&le; 2048B) and integer cursor <span class="mono">sendOffset = 0</span>. On <span class="mono">SELECT AID</span>, reset <span class="mono">sendOffset = 0</span>, build the 6-byte header + first &le; 239B slice, advance <span class="mono">sendOffset</span> by slice length, and reply with <span class="mono">90 00</span>. On <span class="mono">INS_GET_NEXT (0x02)</span>, send up to 245B from <span class="mono">sendOffset</span>, advance cursor, reply <span class="mono">90 00</span>. Reset cursor on <span class="mono">onDeactivated()</span>.</li>
+      <li><strong>Reader (IsoDep):</strong> Enable reader mode with <span class="mono">FLAG_READER_NFC_A | FLAG_READER_NFC_B | FLAG_READER_SKIP_NDEF_CHECK</span> (prevents Android from launching generic NDEF handlers mid-tap). Send <span class="mono">SELECT AID</span>, verify trailing <span class="mono">90 00</span>, verify magic <span class="mono">"MCX1"</span>, read <span class="mono">total_len</span>, validate <span class="mono">0 &lt; total_len &lt;= 2048</span>, append initial bytes, then loop <span class="mono">00 02 00 00</span> until <span class="mono">received.length == total_len</span> (or empty data + <span class="mono">90 00</span>). Guard against stalled loops by aborting if a chunk returns 0 bytes before <span class="mono">total_len</span> is reached!</li>
+      <li><strong>Decode &amp; Validate:</strong> Decode strictly as UTF-8, then pass to the exact parser for the payload type (e.g. <span class="mono">WIFI:</span> URI parser in <a href="./wifi-join.html">wifi-join.html</a>, <span class="mono">lxm://</span> paper-message decoder, or <span class="mono">lxma://</span> contact card validator in <a href="../ecosystem/lxmf.html">lxmf.html</a>).</li>
+    </ul>
+
+    <div class="box-bad">
+      <span class="box-title">Strict Security Rules</span>
+      <ul>
+        <li><strong>Never share private keys over NFC.</strong> Only share ephemeral hotspot/Wi-Fi Direct credentials, public LXMF destination hashes, or public <span class="mono">lxma://</span> contact cards.</li>
+        <li><strong>Always ask the user before joining/connecting</strong> to a received <span class="mono">WIFI:</span> or TCP endpoint—NFC taps can happen accidentally in crowded spaces!</li>
+        <li><strong>Enforce <span class="mono">total_len &lt;= 2048</span></strong> before allocating the receive buffer so a rogue card cannot crash the app with a giant length field.</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a href="./wifi-direct.html">&larr; Prev: Wi-Fi Direct</a>
+      <a href="./satellite.html">Next: Satellite &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

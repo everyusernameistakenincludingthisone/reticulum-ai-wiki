@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yggdrasil Interface — Extended Interface Spec (MeshChatX v5.0.0)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="../index.html#ext-interfaces">Ext Interfaces</a>
+        <a href="./hotspot.html">Next: Hotspot &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / yggdrasil.html · Upstream: Quad4-Software/MeshChatX v5.0.0 + yggdrasil-network/yggdrasil-go v0.5.x</p>
+    <h1>Yggdrasil Interface (Extended Ecosystem)</h1>
+    <p class="lead">
+      Imagine giving your computer a secret permanent global IPv6 address made directly from a math key—no ISP assignment, no port-forwarding, and automatic encrypted tunnels across the internet or local Wi-Fi. Yggdrasil creates that virtual network card (<span class="mono">tun0</span>), and Reticulum rides right across it using a completely standard TCP connection.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      This is an <strong>extended ecosystem interface</strong> sourced from MeshChatX v5.0.0, <strong>not</strong> part of pure Reticulum (<span class="mono">markqvist/Reticulum v1.6.2</span>). Pure RNS only needs <a href="../interfaces/tcp.html">TCPInterface</a>. Do not bake Yggdrasil routing logic into RNS Core; run <span class="mono">yggdrasil</span> as a separate OS daemon or bundled sidecar.
+    </div>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Upstream (100% Ecosystem Compatible)</span>
+      This specification <strong>FOLLOWS</strong> MeshChatX v5.0.0 and upstream Reticulum verbatim. There is <strong>no custom wire framing</strong>. Any node using standard RNS <span class="mono">TCPClientInterface</span> / <span class="mono">TCPServerInterface</span> over its Yggdrasil <span class="mono">200::/7</span> IPv6 address interoperates bit-for-bit with MeshChatX, NomadNet, Sideband, and <span class="mono">rnsd</span>.
+    </div>
+
+    <h2>1. How MeshChatX v5.0.0 Actually Implements Yggdrasil</h2>
+    <ul>
+      <li><strong>Community Preset Label:</strong> In MeshChatX (<span class="mono">meshchatx/src/backend/data/community_interfaces.json</span>), Yggdrasil hubs are tagged as <span class="mono">yggdrasil</span> (preset label <span class="mono">YggdrasilInterface</span> in UI filters), yet the underlying RNS driver written to <span class="mono">~/.reticulum/config</span> is standard <strong><span class="mono">TCPClientInterface</span></strong> (or <span class="mono">TCPServerInterface</span>).</li>
+      <li><strong>Bundled Runtime:</strong> MeshChatX’s extra Docker image bundles the external <span class="mono">yggdrasil</span> daemon alongside <span class="mono">i2pd</span>; the Python backend never re-implements Yggdrasil’s routing protocol.</li>
+      <li><strong>Verified Example MeshChatX Community Endpoints:</strong> IPv6 addresses inside <span class="mono">200::/7</span> with TCP port <span class="mono">4343</span> (e.g., <span class="mono">target_host = 202:c6ff:5e33:94ca:512f:b192:36f3:1045</span>, <span class="mono">target_port = 4343</span>; <span class="mono">target_host = 200:3953:999b:282e:e526:bcd2:c329:31a</span>, <span class="mono">target_port = 4343</span>).</li>
+    </ul>
+
+    <h2>2. Yggdrasil Daemon v0.5.x Specifications</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Property</th>
+          <th>Exact Value / Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Address Prefix</td>
+          <td><span class="mono">200::/7</span> (cryptographically derived from node’s Ed25519 public key; <span class="mono">200::/8</span> for node address, <span class="mono">300::/8</span> for routed /64 subnet).</td>
+        </tr>
+        <tr>
+          <td>Routing Model</td>
+          <td>Global greedy spanning tree + DHT coordinate lookup over encrypted end-to-end links.</td>
+        </tr>
+        <tr>
+          <td>Supported Peer Transports</td>
+          <td><span class="mono">tcp://</span>, <span class="mono">tls://</span> (recommended), <span class="mono">quic://</span>, <span class="mono">unix://</span>, <span class="mono">socks://</span> (note: Yggdrasil v0.5.x peers use TLS/QUIC/TCP URIs with optional <span class="mono">?key=&lt;hex&gt;</span> pinning).</td>
+        </tr>
+        <tr>
+          <td>Local Multicast Discovery</td>
+          <td>Link-local IPv6 multicast peer discovery (beacon/listen) automatically links LAN neighbors without central peers.</td>
+        </tr>
+        <tr>
+          <td>TUN Interface Name</td>
+          <td>Linux <span class="mono">tun0</span> (or <span class="mono">auto</span>); macOS <span class="mono">utun</span>; Windows Wintun adapter. Default TUN MTU <span class="mono">65535</span> (practical path MTU varies by underlay; keep RNS at standard <span class="mono">500B</span> global MTU).</td>
+        </tr>
+        <tr>
+          <td>Admin Control Socket</td>
+          <td>Default TCP <span class="mono">localhost:9001</span> or Unix socket (e.g. <span class="mono">unix:///var/run/yggdrasil.sock</span>). CLI tool: <span class="mono">yggdrasilctl</span>.</td>
+        </tr>
+        <tr>
+          <td>Key <span class="mono">yggdrasilctl</span> Queries</td>
+          <td><span class="mono">getSelf</span> (own IPv6 + public key + subnet), <span class="mono">getPeers</span> (connected peer stats), <span class="mono">getPaths</span> / <span class="mono">getSessions</span> (active end-to-end sessions), <span class="mono">addPeer</span> / <span class="mono">removePeer</span>.</td>
+        </tr>
+        <tr>
+          <td>Config Generation</td>
+          <td>Generate fresh config via <span class="mono">yggdrasil -genconf</span> (never reuse static private keys across installs).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Exact RNS Interface Config Mapping</h2>
+    <p>To expose or connect to a Yggdrasil peer inside Reticulum, configure standard TCP (see <a href="../interfaces/tcp.html">tcp.html</a>) using HDLC framing:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Config Key</th>
+          <th>Client Example</th>
+          <th>Server Example</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">type</span></td>
+          <td><span class="mono">TCPClientInterface</span></td>
+          <td><span class="mono">TCPServerInterface</span></td>
+        </tr>
+        <tr>
+          <td><span class="mono">enabled</span></td>
+          <td><span class="mono">yes</span></td>
+          <td><span class="mono">yes</span></td>
+        </tr>
+        <tr>
+          <td>Host Key</td>
+          <td><span class="mono">target_host = 202:c6ff:5e33:94ca:512f:b192:36f3:1045</span></td>
+          <td><span class="mono">listen_ip = &lt;own 200::/7 address&gt;</span> (or <span class="mono">::</span> if dual-binding with firewall)</td>
+        </tr>
+        <tr>
+          <td>Port Key</td>
+          <td><span class="mono">target_port = 4343</span> (standard RNS convention: <span class="mono">4242</span> or <span class="mono">4343</span>)</td>
+          <td><span class="mono">listen_port = 4343</span></td>
+        </tr>
+        <tr>
+          <td>Wire Framing</td>
+          <td>HDLC (<span class="mono">0x7E</span> flag, <span class="mono">0x7D</span> escape XOR <span class="mono">0x20</span>)</td>
+          <td>HDLC (<span class="mono">0x7E</span> flag, <span class="mono">0x7D</span> escape XOR <span class="mono">0x20</span>)</td>
+        </tr>
+        <tr>
+          <td><span class="mono">TCP_NODELAY</span></td>
+          <td>Enabled (<span class="mono">1</span>)</td>
+          <td>Enabled (<span class="mono">1</span>)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>4. Offline Implementation Checklist &amp; Edge Cases</h2>
+    <ul>
+      <li><strong>IPv6 Literal Parsing:</strong> Ensure your RNS <span class="mono">TCPClientInterface</span> / <span class="mono">TCPServerInterface</span> supports bare IPv6 literals (without brackets in config keys) AND bracketed <span class="mono">[200::1]:4343</span> in UI forms; always bind <span class="mono">AF_INET6</span> when the address contains <span class="mono">:</span>.</li>
+      <li><strong>No Double-NAT Assumption:</strong> Yggdrasil handles NAT traversal internally via outbound peering; the RNS layer only needs outbound TCP retry backoff (same reconnect loop as <a href="../interfaces/tcp.html">tcp.html</a>).</li>
+      <li><strong>Wait for TUN Ready:</strong> When managing a bundled <span class="mono">yggdrasil</span> subprocess, poll the admin socket <span class="mono">getSelf</span> until a valid <span class="mono">200::/7</span> address appears before binding <span class="mono">TCPServerInterface</span> to that IPv6 address.</li>
+      <li><strong>Privacy Warning:</strong> Yggdrasil peers see your underlying ISP IPv4/IPv6 when peering directly over clearnet. If anonymity is required, route Yggdrasil peers over SOCKS/Tor or use <a href="../interfaces/i2p.html">I2PInterface</a> instead.</li>
+      <li><strong>Optional AutoInterface Warning:</strong> Do <strong>not</strong> run <span class="mono">AutoInterface</span> over Yggdrasil’s TUN interface—Yggdrasil is L3 routed and does not forward link-local IPv6 multicast (<span class="mono">ff12::</span>) across the mesh.</li>
+      <li><strong>Firewalling:</strong> Always verify the server listens on the <span class="mono">200::/7</span> address specifically (not <span class="mono">0.0.0.0</span> or global ISP IPv6) unless public clearnet peering is explicitly intended.</li>
+    </ul>
+
+    <div class="box-warn">
+      <span class="box-title">Why We Did NOT Break Compatibility</span>
+      A custom Yggdrasil-native RNS interface that embeds <span class="mono">yggdrasil-go</span> directly would prevent sharing a single OS-wide <span class="mono">tun0</span> daemon and create a duplicate identity keypair per app. Using standard <span class="mono">TCPClientInterface</span> / <span class="mono">TCPServerInterface</span> over OS <span class="mono">200::/7</span> keeps full compatibility with all existing RNS hubs, tools, and MeshChatX.
+    </div>
+
+    <div class="footer-nav">
+      <a href="../ecosystem/retibbs.html">&larr; Prev: RetiBBS</a>
+      <a href="./hotspot.html">Next: Hotspot Interface &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

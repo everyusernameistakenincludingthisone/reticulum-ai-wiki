@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LRGP v0.4 — Lightweight Reticulum Gaming Protocol</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./telemetry-maps.html">&larr; Telemetry</a>
+        <a href="./rch.html">Next: RCH &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / lrgp.html · Upstream: ratspeak/lrgp-py &amp; ratspeak/lrgp-rs (Spec v0.4, Separated from Core)</p>
+    <h1>LRGP — Lightweight Reticulum Gaming Protocol (v0.4)</h1>
+    <p class="lead">
+      LRGP turns ordinary encrypted <a href="./lxmf.html">LXMF</a> messages into tiny, replay-protected, two-player game moves (like Tic-Tac-Toe, Chess, and Four-in-a-Row) across any client — while non-game clients still show a clean human-readable message like <span class="mono">[LRGP TTT] Move 3</span>.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      LRGP is a cross-client <strong>application protocol</strong> running inside LXMF extension fields. It requires zero changes to pure RNS Core (<span class="mono">RNS</span>) and is identically specified in Python (<span class="mono">ratspeak/lrgp-py</span>) and Rust (<span class="mono">ratspeak/lrgp-rs</span>).
+    </div>
+
+    <h2>1. LXMF Field Allocation &amp; Fallback Text</h2>
+    <table>
+      <thead>
+        <tr><th>LXMF Field</th><th>ID</th><th>Exact Native MessagePack Type &amp; Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">FIELD_CUSTOM_TYPE</span></td><td><span class="mono">0xFB</span> (251)</td><td>Native MessagePack <strong>string</strong>: <span class="mono">"lrgp.v1"</span> (never double-wrapped as <span class="mono">bin</span>).</td></tr>
+        <tr><td><span class="mono">FIELD_CUSTOM_META</span></td><td><span class="mono">0xFD</span> (253)</td><td>Native MessagePack <strong>map</strong> containing the canonical 5-key envelope (max <strong>200 bytes</strong> packed).</td></tr>
+        <tr><td><span class="mono">content</span> (fallback)</td><td>body</td><td>UTF-8 human-readable fallback: <span class="mono">[LRGP &lt;GameName&gt;] &lt;description&gt;</span> (e.g., <span class="mono">[LRGP TTT] X wins!</span>).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Canonical 5-Key Envelope (<span class="mono">fields[0xFD]</span>)</h2>
+    <p>Every envelope MUST contain <strong>exactly</strong> these 5 keys — missing keys, extra keys, duplicate map keys at any nesting depth, or trailing bytes MUST be rejected:</p>
+    <table>
+      <thead>
+        <tr><th>Key</th><th>MessagePack Type</th><th>Exact Canonical Rule</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">"a"</span></td><td>string</td><td><span class="mono">&lt;game_id&gt;.&lt;version&gt;</span> — game ID matches <span class="mono">[a-z][a-z0-9_.-]*</span>; version is positive decimal <span class="mono">u32</span> with no sign or leading zero (e.g., <span class="mono">"ttt.1"</span>, <span class="mono">"chess.1"</span>, <span class="mono">"four_in_a_row.1"</span>).</td></tr>
+        <tr><td><span class="mono">"c"</span></td><td>string</td><td>Command matching <span class="mono">[a-z][a-z0-9_]*</span>.</td></tr>
+        <tr><td><span class="mono">"s"</span></td><td>string</td><td>Session ID: 8 random bytes encoded as exactly <strong>16 lowercase hex chars</strong> (challenger generates it; empty never valid on the wire).</td></tr>
+        <tr><td><span class="mono">"p"</span></td><td>map</td><td>Game-specific command payload (exact keys per command; no extras).</td></tr>
+        <tr><td><span class="mono">"n"</span></td><td>binary (<span class="mono">bin8</span>)</td><td>Exactly <strong>8 bytes</strong> of fresh CSPRNG output per outbound envelope for replay deduplication.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>3. Limits, Replay Cache &amp; Admission Caps</h2>
+    <table>
+      <thead>
+        <tr><th>Constant</th><th>Value</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">ENVELOPE_MAX_PACKED</span></td><td><span class="mono">200 B</span></td><td>Maximum packed byte length of <span class="mono">fields[0xFD]</span> alone.</td></tr>
+        <tr><td><span class="mono">NONCE_BYTES</span></td><td><span class="mono">8 B</span></td><td>Length of per-envelope nonce <span class="mono">"n"</span>.</td></tr>
+        <tr><td><span class="mono">DEDUP_CACHE_PER_SESSION</span></td><td><span class="mono">512</span></td><td>Max nonces tracked per <span class="mono">(receiving_identity_id, session_id)</span> namespace.</td></tr>
+        <tr><td><span class="mono">DEDUP_CACHE_SESSIONS</span></td><td><span class="mono">1024</span></td><td>Max replay namespaces tracked locally.</td></tr>
+        <tr><td><span class="mono">DEDUP_TTL_SECONDS</span></td><td><span class="mono">600 s</span></td><td>10-minute replay entry TTL. Probe before auth; record atomically before mutating session!</td></tr>
+        <tr><td><span class="mono">PENDING_SESSIONS_PER_PARTICIPANT_MAX</span></td><td><span class="mono">16</span></td><td>Max unsolicited TTL-checked <span class="mono">pending</span> sessions from one sender.</td></tr>
+        <tr><td><span class="mono">PENDING_SESSIONS_PER_IDENTITY_MAX</span></td><td><span class="mono">128</span></td><td>Max TTL-checked <span class="mono">pending</span> sessions across all apps for one local identity.</td></tr>
+        <tr><td><span class="mono">TTL_PENDING / TTL_ACTIVE / TTL_GRACE</span></td><td><span class="mono">24 h / 7 d / 1 h</span></td><td><span class="mono">86400s</span> unanswered challenge, <span class="mono">604800s</span> active session, <span class="mono">3600s</span> clock-skew tolerance.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. Session Lifecycle, Commands &amp; Error Schema</h2>
+    <p><strong>Standard commands (9):</strong> <span class="mono">challenge</span>, <span class="mono">accept</span>, <span class="mono">decline</span>, <span class="mono">move</span>, <span class="mono">resign</span>, <span class="mono">draw_offer</span>, <span class="mono">draw_accept</span>, <span class="mono">draw_decline</span>, <span class="mono">error</span>.</p>
+    <p><strong>Statuses (5):</strong> <span class="mono">pending</span>, <span class="mono">active</span>, <span class="mono">completed</span>, <span class="mono">expired</span>, <span class="mono">declined</span>.</p>
+    <ul>
+      <li><span class="mono">pending</span> &rarr; <span class="mono">accept</span> = <span class="mono">active</span> | <span class="mono">decline</span> = <span class="mono">declined</span> | timeout = <span class="mono">expired</span>.</li>
+      <li><span class="mono">active</span> &rarr; terminal <span class="mono">move</span>, <span class="mono">resign</span>, or <span class="mono">draw_accept</span> = <span class="mono">completed</span>.</li>
+      <li><strong>Participant binding:</strong> Always derive the sender from transport-authenticated LXMF metadata — never from fallback text or envelope keys. Session namespace <span class="mono">(local_identity_id, session_id)</span> is global across all apps.</li>
+      <li><strong>Error payload (<span class="mono">c = "error"</span>):</strong> Exact 3 non-empty strings <span class="mono">{code, msg, ref}</span> where <span class="mono">ref</span> is the rejected command name. Valid codes: <span class="mono">unsupported_app</span>, <span class="mono">invalid_move</span>, <span class="mono">not_your_turn</span>, <span class="mono">session_expired</span>, <span class="mono">protocol_error</span>. Never reply to an <span class="mono">error</span> with another <span class="mono">error</span>.</li>
+      <li><strong>Draw offer ownership:</strong> Only the non-offering bound participant may answer <span class="mono">draw_accept</span>/<span class="mono">draw_decline</span>; clear offer + owner on any move, reply, resign, terminal transition, or expiry.</li>
+    </ul>
+
+    <h2>5. Built-In Reference Game Payloads</h2>
+    <table>
+      <thead>
+        <tr><th>App ID</th><th>Session / Validation</th><th>Exact Wire Command Payloads</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">chess.1</span></td>
+          <td><span class="mono">turn_based</span> / <span class="mono">both</span></td>
+          <td><span class="mono">challenge: {}</span> · <span class="mono">accept: {w}</span> (white ID) · non-terminal <span class="mono">move: {m (UCI), n, x:""}</span> · winning <span class="mono">move: {m, n, x:"win", r, w}</span> · drawn <span class="mono">move: {m, n, x:"draw", r}</span> · <span class="mono">draw_offer: {}</span> or <span class="mono">{r:"3fr"|"50m"}</span> · reason codes: <span class="mono">cm, sm, ins, 3fr, 50m, rsn, agr</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">four_in_a_row.1</span></td>
+          <td><span class="mono">turn_based</span> / <span class="mono">both</span></td>
+          <td>7&times;6 board (42 chars <span class="mono">_/A/B</span>; challenger = <span class="mono">A</span> moves first). <span class="mono">challenge: {}</span> · <span class="mono">accept: {t}</span> (challenger ID) · <span class="mono">move: {c:0..6, n, x:""}</span> (or <span class="mono">x:"win", w</span> / <span class="mono">x:"draw"</span>). Gravity + terminal state recomputed locally; never send full board snapshot.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">ttt.1</span></td>
+          <td><span class="mono">turn_based</span> / <span class="mono">both</span></td>
+          <td>3&times;3 Tic-Tac-Toe using the same compact move-number + <span class="mono">x</span>/<span class="mono">w</span> reconstruction model; challenger moves first.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility &amp; Interoperability</span>
+      Both <span class="mono">ratspeak/lrgp-py</span> and <span class="mono">ratspeak/lrgp-rs</span> share identical binary test vectors (<span class="mono">tests/vectors/*.bin</span>). Never trust claimed <span class="mono">x</span>/<span class="mono">r</span>/<span class="mono">w</span> terminal outcomes — always replay moves locally and reject mismatches.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./telemetry-maps.html">&larr; Sideband Telemetry &amp; Commands</a>
+      <a href="./rch.html">Next: Reticulum Community Hub (RCH) &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RCH (R3AKT) — Reticulum Community Hub Protocol</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./lrgp.html">&larr; LRGP</a>
+        <a href="./rnview.html">Next: rnview &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / rch.html · Upstream: FreeTAKTeam/Reticulum-Community-Hub (Separated from Core)</p>
+    <h1>RCH — Reticulum Community Hub (R3AKT Ecosystem)</h1>
+    <p class="lead">
+      Reticulum Community Hub (RCH) is a shared community/emergency-response coordination server layered on top of <a href="./lxmf.html">LXMF</a>. Field apps (Columba plugins, REM, R3AKT Client, TAK gateways) send structured commands inside <span class="mono">FIELD_COMMANDS (0x09)</span> to manage topics, missions, checklists, map markers, files, Emergency Action Messages (EAM), and telemetry.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      RCH is a multi-client <strong>application/hub protocol</strong> built strictly over standard LXMF delivery messages + <span class="mono">FIELD_COMMANDS (0x09)</span> and <a href="./telemetry-maps.html">Sideband Telemetry</a> (<span class="mono">0x02</span>/<span class="mono">0x03</span>). Zero modifications to pure RNS Core (<span class="mono">RNS</span>).
+    </div>
+
+    <h2>1. LXMF Southbound Wire Format (<span class="mono">FIELD_COMMANDS = 0x09</span>)</h2>
+    <p>Accepts keys <span class="mono">9</span> (integer in MessagePack), <span class="mono">"9"</span>, <span class="mono">"0x09"</span>, or <span class="mono">"FIELD_COMMANDS"</span>. Values MUST be a non-empty list of command dicts (max <strong>256 entries</strong> per message; reject empty lists or non-objects). Three selector shapes are supported:</p>
+    <table>
+      <thead>
+        <tr><th>Shape</th><th>Wire Example</th><th>Rule</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Legacy / Plugin Named</td>
+          <td><span class="mono">{9: [{"Command": "join"}]}</span></td>
+          <td>Remaining keys in the object become command arguments (optional <span class="mono">command_id</span> for correlation).</td>
+        </tr>
+        <tr>
+          <td>Legacy / Plugin Numeric</td>
+          <td><span class="mono">{9: [{"0": "leave"}]}</span></td>
+          <td>Columba-compatible numeric selector (<span class="mono">"0"</span> = command name).</td>
+        </tr>
+        <tr>
+          <td>Mission-Style Envelope</td>
+          <td><span class="mono">{9: [{"command_id": "cmd-123", "source": {"rns_identity": "&lt;hex&gt;"}, "timestamp": "ISO-8601", "command_type": "mission.registry.mission.list", "args": {}, "topics": []}]}</span></td>
+          <td>Selects behavior via <span class="mono">command_type</span> plus nested <span class="mono">args</span> map and optional <span class="mono">topics</span> list.</td>
+        </tr>
+        <tr>
+          <td>Telemetry Request</td>
+          <td><span class="mono">{9: [{"1": 1700000000, "TopicID": "&lt;opt&gt;"}]}</span></td>
+          <td>Selector key <span class="mono">"1"</span> / <span class="mono">"0x01"</span> carries Unix timestamp floor; MUST NOT be combined with <span class="mono">command_type</span>/<span class="mono">Command</span>/<span class="mono">"0"</span>/<span class="mono">"t"</span> in the same entry.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Command Inventory (4 Families)</h2>
+    <table>
+      <thead>
+        <tr><th>Family</th><th>Commands</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Legacy / Core Hub</strong></td>
+          <td><span class="mono">Help</span>, <span class="mono">Examples</span>, <span class="mono">join</span>, <span class="mono">leave</span>, <span class="mono">ListClients</span>, <span class="mono">RetrieveTopic</span>, <span class="mono">CreateTopic</span>, <span class="mono">DeleteTopic</span>, <span class="mono">ListTopic</span>, <span class="mono">PatchTopic</span>, <span class="mono">SubscribeTopic</span>, <span class="mono">RetrieveSubscriber</span>, <span class="mono">AddSubscriber</span>, <span class="mono">CreateSubscriber</span>, <span class="mono">DeleteSubscriber</span>, <span class="mono">RemoveSubscriber</span>, <span class="mono">ListSubscriber</span>, <span class="mono">PatchSubscriber</span>, <span class="mono">getAppInfo</span>, <span class="mono">ListFiles</span>, <span class="mono">ListImages</span>, <span class="mono">RetrieveFile</span>, <span class="mono">RetrieveImage</span>, <span class="mono">AssociateTopicID</span>, <span class="mono">GetStatus</span>, <span class="mono">ListEvents</span>, <span class="mono">BanIdentity</span>, <span class="mono">UnbanIdentity</span>, <span class="mono">BlackholeIdentity</span>, <span class="mono">ListIdentities</span>, <span class="mono">GetConfig</span>, <span class="mono">ValidateConfig</span>, <span class="mono">ApplyConfig</span>, <span class="mono">RollbackConfig</span>, <span class="mono">FlushTelemetry</span>, <span class="mono">ReloadConfig</span>, <span class="mono">DumpRouting</span>, <span class="mono">TelemetryRequest</span> (<span class="mono">1</span>).</td>
+        </tr>
+        <tr>
+          <td><strong>R3AKT Mission Sync</strong></td>
+          <td><span class="mono">mission.join/leave/time</span>, <span class="mono">mission.events.list</span>, <span class="mono">mission.marker.list/create/position.patch/patch/delete</span>, <span class="mono">mission.zone.list/create/patch/delete</span>, <span class="mono">mission.registry.mission.upsert/get/list/patch/delete/parent.set/zone.link/zone.unlink/marker.link/marker.unlink/rde.set</span>, <span class="mono">mission.registry.mission_change.upsert/list</span>, <span class="mono">mission.registry.log_entry.upsert/delete/list</span>, <span class="mono">mission.registry.eam.list/upsert/get/latest/delete/team.summary</span>, <span class="mono">mission.registry.team.upsert/get/list/delete/mission.link/mission.unlink</span>, <span class="mono">mission.registry.team_member.upsert/get/list/delete/client.link/client.unlink</span>, <span class="mono">mission.registry.asset.upsert/get/list/delete</span>, <span class="mono">mission.registry.skill.upsert/list</span>, <span class="mono">mission.registry.team_member_skill.upsert/list</span>, <span class="mono">mission.registry.task_skill_requirement.upsert/list</span>, <span class="mono">mission.registry.assignment.upsert/list/asset.set/asset.link/asset.unlink</span>, <span class="mono">mission.registry.rights.subjects.list/mission_access.assign/mission_access.list/mission_access.revoke</span>, <span class="mono">topic.list/create/patch/delete/subscribe/subscriber.patch/subscriber.delete</span>, <span class="mono">mission.message.send</span>, <span class="mono">PublishMessage</span>.</td>
+        </tr>
+        <tr>
+          <td><strong>R3AKT Checklists</strong></td>
+          <td><span class="mono">checklist.template.list/get/create/update/clone/delete</span>, <span class="mono">checklist.create.online/offline</span>, <span class="mono">checklist.list.active/get/update/delete/join/upload/import.csv/feed.publish</span>, <span class="mono">checklist.task.row.add/delete/style.set</span>, <span class="mono">checklist.task.cell.set/status.set</span>.</td>
+        </tr>
+        <tr>
+          <td><strong>REM Registry</strong></td>
+          <td><span class="mono">rem.registry.mode.set</span>, <span class="mono">rem.registry.peers.list</span>, <span class="mono">rem.registry.team_peers.list</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Northbound HTTP / WebSocket API &amp; Auth Defaults</h2>
+    <table>
+      <thead>
+        <tr><th>Parameter / Route</th><th>Exact Rule</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Default Bind</td><td><span class="mono">127.0.0.1:8080</span> (loopback trusted; remote callers must send <span class="mono">X-API-Key</span> or <span class="mono">Authorization: Bearer</span>).</td></tr>
+        <tr><td>Auth Rate Limit</td><td><strong>5 failed attempts within 5 minutes</strong> lock only that client/surface for 5 minutes (<span class="mono">HTTP 429</span>, <span class="mono">Retry-After: 300</span>).</td></tr>
+        <tr><td>Core Routes</td><td><span class="mono">GET /api/v1/auth/validate</span>, <span class="mono">GET /Status</span>, <span class="mono">GET /diagnostics/runtime</span>, <span class="mono">POST/GET /Topic</span> (<span class="mono">?id=</span>), <span class="mono">POST /Chat/Message</span> (<span class="mono">Scope: "dm"|"topic"|"broadcast"</span>), <span class="mono">GET /Chat/Messages</span>.</td></tr>
+        <tr><td>Runtime Cache vs Durability</td><td>SQLite owns durable message history and delivery recovery; runtime cache holds max <strong>500 records / 32 MiB</strong> with 30-minute idle eviction.</td></tr>
+        <tr><td>Optional TAK Bridge</td><td>Cursor-on-Target (CoT) position &amp; chat exchange bridge running behind the northbound hub API.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility &amp; Interoperability</span>
+      RCH 3.x (Rust) preserves the Python 2.9.x northbound REST contract and Columba-compatible <span class="mono">FIELD_COMMANDS (0x09)</span> southbound shapes so mixed Python/Rust/Android/TAK clients interoperate cleanly.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./lrgp.html">&larr; LRGP v0.4</a>
+      <a href="./rnview.html">Next: rnview &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

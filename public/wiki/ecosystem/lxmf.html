@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LXMF v1.3.2 — Ecosystem Protocol Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="../index.html">Index</a>
+        <a href="./lxst.html">Next: LXST &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / lxmf.html · Upstream: markqvist/LXMF v1.3.2 (Separated from Core)</p>
+    <h1>LXMF — Lightweight Extensible Message Format (v1.3.2)</h1>
+    <p class="lead">
+      Reticulum gives you tiny secret postcards, like throwing paper planes over walkie-talkies. LXMF is the full letter-writing system built <em>on top</em> of Reticulum: it adds a subject line, timestamps, sender proof seals, file/image/voice attachments, QR-code paper letters, spam-stopping work stamps, and offline inbox delivery through helper post offices called Propagation Nodes.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      LXMF is an <strong>ecosystem protocol</strong>, not part of pure Reticulum (<span class="mono">RNS</span>). A node that only routes packets does not need LXMF. Build LXMF strictly on top of <a href="../core/destination.html">Destination</a>, <a href="../core/packet.html">Packet</a>, <a href="../core/link.html">Link</a>, <a href="../core/resource.html">Resource</a>, and <a href="../core/stamps.html">Stamps</a>. Upstream baseline: <strong><span class="mono">markqvist/LXMF v1.3.2</span></strong> (requires <span class="mono">RNS &gt;= 1.6.1 / 1.6.2</span>).
+    </div>
+
+    <h2>1. Destinations &amp; Naming</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Destination</th>
+          <th>Full Name String</th>
+          <th>Type</th>
+          <th>Role</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>User Delivery</td>
+          <td><span class="mono">lxmf.delivery</span></td>
+          <td><span class="mono">SINGLE</span></td>
+          <td>Receives direct, opportunistic, and propagated messages for one user Identity.</td>
+        </tr>
+        <tr>
+          <td>Propagation Node</td>
+          <td><span class="mono">lxmf.propagation</span></td>
+          <td><span class="mono">SINGLE</span></td>
+          <td>Store-and-forward inbox server (specified in <strong>Section 8</strong> below).</td>
+        </tr>
+        <tr>
+          <td>Node Control</td>
+          <td><span class="mono">lxmf.propagation.control</span></td>
+          <td><span class="mono">SINGLE</span></td>
+          <td>Admin RPC endpoint for <span class="mono">/pn/get/stats</span>, <span class="mono">/pn/peer/sync</span>, <span class="mono">/pn/peer/unpeer</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Exact Wire Layout &amp; Size Constants</h2>
+    <p>Every packed LXMF message (<span class="mono">LXMessage.packed</span>) is concatenated binary with a MessagePack array payload:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Byte Range</th>
+          <th>Length</th>
+          <th>Field</th>
+          <th>Exact Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">0 .. 16</span></td>
+          <td>16 B</td>
+          <td><span class="mono">destination_hash</span></td>
+          <td>Truncated SHA-256 hash of recipient <span class="mono">lxmf.delivery</span> destination.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">16 .. 32</span></td>
+          <td>16 B</td>
+          <td><span class="mono">source_hash</span></td>
+          <td>Truncated SHA-256 hash of sender <span class="mono">lxmf.delivery</span> destination.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">32 .. 96</span></td>
+          <td>64 B</td>
+          <td><span class="mono">signature</span></td>
+          <td>Ed25519 signature by sender identity over <span class="mono">hashed_part || message_hash</span> (where <span class="mono">hashed_part = dest_hash (16B) || src_hash (16B) || msgpack(payload_without_stamp)</span> and <span class="mono">message_hash = SHA-256(hashed_part)</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">96 .. N</span></td>
+          <td>variable</td>
+          <td><span class="mono">packed_payload</span></td>
+          <td>MessagePack array of 4 or 5 elements: <span class="mono">[timestamp (float64), title (bytes), content (bytes), fields (map), optional stamp (32B bytes)]</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Critical Size &amp; MDU Math</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">DESTINATION_LENGTH</span></td>
+          <td>16 bytes</td>
+          <td>Truncated RNS hash length.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">SIGNATURE_LENGTH</span></td>
+          <td>64 bytes</td>
+          <td>Ed25519 seal length.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">STAMP_SIZE</span></td>
+          <td>32 bytes</td>
+          <td>Full SHA-256 digest length (<span class="mono">HASHLENGTH / 8</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">LXMF_OVERHEAD</span></td>
+          <td>112 bytes</td>
+          <td><span class="mono">16 (dest) + 16 (src) + 64 (sig) + 8 (timestamp) + 8 (msgpack struct)</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">ENCRYPTED_PACKET_MAX_CONTENT</span></td>
+          <td>287 bytes</td>
+          <td><span class="mono">383 (ENCRYPTED_MDU) - 112 + 16</span>. Destination hash is omitted on the wire for <span class="mono">OPPORTUNISTIC</span> single-packet sends because RNS packet header already carries it!</td>
+        </tr>
+        <tr>
+          <td><span class="mono">LINK_PACKET_MAX_CONTENT</span></td>
+          <td>319 bytes</td>
+          <td><span class="mono">431 (Link.MDU) - 112</span>. Larger <span class="mono">DIRECT</span> or <span class="mono">PROPAGATED</span> messages automatically upgrade to an RNS <span class="mono">Resource</span> transfer.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">PLAIN_PACKET_MAX_CONTENT</span></td>
+          <td>272 bytes</td>
+          <td><span class="mono">PLAIN_MDU (368) - 112 + 16</span> for unencrypted plain destinations.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">PAPER_MDU</span></td>
+          <td>2,210 bytes</td>
+          <td><span class="mono">((2953 - len("lxm://")) * 6) // 8</span> — fits inside one max-capacity QR Code (Error Correction L, 2,953 chars).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Delivery Methods &amp; Wire Representation</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Method</th>
+          <th>Hex</th>
+          <th>Wire Transformation</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">OPPORTUNISTIC</span></td>
+          <td><span class="mono">0x01</span></td>
+          <td>Strip bytes <span class="mono">[0..16]</span> (<span class="mono">destination_hash</span>) and send bytes <span class="mono">[16..N]</span> inside one RNS <span class="mono">SINGLE</span> encrypted packet. Receiver prepends its own destination hash before hashing &amp; verifying signature.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">DIRECT</span></td>
+          <td><span class="mono">0x02</span></td>
+          <td>Establish an RNS <span class="mono">Link</span> to recipient's <span class="mono">lxmf.delivery</span>. Send full <span class="mono">packed</span> bytes as a Link <span class="mono">Packet</span> (if content &le; 319B) or as a Link <span class="mono">Resource</span> (if larger).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">PROPAGATED</span></td>
+          <td><span class="mono">0x03</span></td>
+          <td>Encrypt <span class="mono">packed[16..N]</span> with recipient's <span class="mono">SINGLE</span> destination key (uses latest ratchet if known). Set <span class="mono">lxmf_data = dest_hash (16B) || encrypted_bytes</span>. Compute <span class="mono">transient_id = SHA-256(lxmf_data)</span>. Append 32B <span class="mono">propagation_stamp</span> if present. Wrap in MessagePack <span class="mono">[timestamp (float), [lxmf_data]]</span> and send to Propagation Node's <span class="mono">lxmf.propagation</span> destination as Packet or Resource.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">PAPER</span></td>
+          <td><span class="mono">0x05</span></td>
+          <td>Encrypt <span class="mono">packed[16..N]</span> under recipient key, prepend <span class="mono">dest_hash (16B)</span>, encode with URL-safe Base64 (strip trailing <span class="mono">=</span> padding), prefix with <span class="mono">lxm://</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>3.1 Paper QR Encoding (<span class="mono">lxm://</span>) &amp; Contact URIs (<span class="mono">lxma://</span>)</h3>
+    <table>
+      <thead>
+        <tr><th>Format / Constant</th><th>Exact Rule / Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">URI_SCHEMA</span></td><td><span class="mono">"lxm"</span> &rarr; prefix <span class="mono">lxm://</span> (URL-safe Base64 of <span class="mono">paper_packed</span>, with trailing <span class="mono">=</span> padding stripped).</td></tr>
+        <tr><td><span class="mono">QR_ERROR_CORRECTION</span></td><td><span class="mono">ERROR_CORRECT_L</span> (border <span class="mono">1</span>).</td></tr>
+        <tr><td><span class="mono">QR_MAX_STORAGE</span></td><td><span class="mono">2,953</span> characters (max Version 40 Byte-mode QR capacity).</td></tr>
+        <tr><td><span class="mono">PAPER_MDU</span></td><td><span class="mono">((2953 - len("lxm://")) * 6) // 8 = 2,210 bytes</span> max encrypted <span class="mono">paper_packed</span> size.</td></tr>
+        <tr><td>Exact <span class="mono">paper_packed</span> Bytes</td><td><span class="mono">dest_hash (16B) || recipient_destination.encrypt(packed[16..N])</span> (uses recipient’s latest ratchet if known; record <span class="mono">ratchet_id</span>). Raise error if <span class="mono">len(paper_packed) &gt; PAPER_MDU</span>.</td></tr>
+        <tr><td>Decode <span class="mono">lxm://</span></td><td>Strip <span class="mono">lxm://</span>, restore <span class="mono">=</span> padding to multiple of 4, URL-safe Base64 decode, match first 16B against local <span class="mono">lxmf.delivery</span> hash, decrypt remainder with local identity (checking ratchets newest-first), prepend 16B <span class="mono">dest_hash</span>, and run standard <span class="mono">unpack_from_bytes()</span> + Ed25519 signature check.</td></tr>
+        <tr><td>Contact URI (<span class="mono">lxma://</span>)</td><td>Shared public LXMF contact format: <span class="mono">lxma://&lt;32-hex dest_hash&gt;:&lt;64-or-128-hex public_key&gt;</span>. <strong>Mandatory bind check:</strong> load the full 64B (128-hex) RNS public key (do not accept truncated prefixes for full encryption) and verify <span class="mono">RNS.Destination.hash(identity, "lxmf", "delivery").hex() == dest_hash</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. Delivery Message States &amp; Verification</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>State</th>
+          <th>Hex</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">GENERATING</span></td><td><span class="mono">0x00</span></td><td>Computing optional proof-of-work stamp before send.</td></tr>
+        <tr><td><span class="mono">OUTBOUND</span></td><td><span class="mono">0x01</span></td><td>Queued in outbound router waiting for path/link.</td></tr>
+        <tr><td><span class="mono">SENDING</span></td><td><span class="mono">0x02</span></td><td>Actively transmitting Link packet or Resource.</td></tr>
+        <tr><td><span class="mono">SENT</span></td><td><span class="mono">0x04</span></td><td>Sent via opportunistic packet or uploaded to PN; awaiting receipt or final state.</td></tr>
+        <tr><td><span class="mono">DELIVERED</span></td><td><span class="mono">0x08</span></td><td>Proof receipt or Resource completion confirmed.</td></tr>
+        <tr><td><span class="mono">REJECTED</span></td><td><span class="mono">0xFD</span></td><td>Rejected by destination (e.g., invalid stamp or access policy).</td></tr>
+        <tr><td><span class="mono">CANCELLED</span></td><td><span class="mono">0xFE</span></td><td>Cancelled locally before delivery.</td></tr>
+        <tr><td><span class="mono">FAILED</span></td><td><span class="mono">0xFF</span></td><td>Exceeded <span class="mono">MAX_DELIVERY_ATTEMPTS = 5</span> or permanent error.</td></tr>
+      </tbody>
+    </table>
+    <p>Unverified inbound reasons: <span class="mono">SOURCE_UNKNOWN = 0x01</span> (sender public key not yet recalled), <span class="mono">SIGNATURE_INVALID = 0x02</span> (Ed25519 verification failed — drop or mark unverified).</p>
+
+    <h2>5. Complete Field Map Constants (<span class="mono">LXMF.py</span>)</h2>
+    <p>The fourth element of the MessagePack payload is a map using unsigned integer keys. Unallocated keys <span class="mono">0x00..0x80</span> are reserved; experimental keys should exceed <span class="mono">0xFF</span>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Key</th>
+          <th>Constant Name</th>
+          <th>Payload Format / Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x01</span></td><td><span class="mono">FIELD_EMBEDDED_LXMS</span></td><td>List of raw packed LXMF messages embedded inside this message.</td></tr>
+        <tr><td><span class="mono">0x02</span></td><td><span class="mono">FIELD_TELEMETRY</span></td><td>Packed telemetry sensor snapshot (location, battery, temp, etc.).</td></tr>
+        <tr><td><span class="mono">0x03</span></td><td><span class="mono">FIELD_TELEMETRY_STREAM</span></td><td>List of sequential telemetry snapshots.</td></tr>
+        <tr><td><span class="mono">0x04</span></td><td><span class="mono">FIELD_ICON_APPEARANCE</span></td><td>3-element list: <span class="mono">[icon_name_str, fg_rgb_3B, bg_rgb_3B]</span> (used by Sideband/MeshChatX/Columba).</td></tr>
+        <tr><td><span class="mono">0x05</span></td><td><span class="mono">FIELD_FILE_ATTACHMENTS</span></td><td>List of <span class="mono">[filename_str, raw_file_bytes]</span> tuples.</td></tr>
+        <tr><td><span class="mono">0x06</span></td><td><span class="mono">FIELD_IMAGE</span></td><td>2-element list: <span class="mono">[image_type_str (e.g. "jpg", "webp"), raw_image_bytes]</span>.</td></tr>
+        <tr><td><span class="mono">0x07</span></td><td><span class="mono">FIELD_AUDIO</span></td><td>2-element list: <span class="mono">[audio_mode_byte, raw_audio_bytes]</span> (see <span class="mono">AM_*</span> table below).</td></tr>
+        <tr><td><span class="mono">0x08</span></td><td><span class="mono">FIELD_THREAD</span></td><td>Full thread ID hash bytes (32B).</td></tr>
+        <tr><td><span class="mono">0x09</span></td><td><span class="mono">FIELD_COMMANDS</span></td><td>List of command dicts executed by receiving bot/service.</td></tr>
+        <tr><td><span class="mono">0x0A</span></td><td><span class="mono">FIELD_RESULTS</span></td><td>Command response payloads matching <span class="mono">FIELD_COMMANDS</span>.</td></tr>
+        <tr><td><span class="mono">0x0B</span></td><td><span class="mono">FIELD_GROUP</span></td><td>Group chat identifier bytes.</td></tr>
+        <tr><td><span class="mono">0x0C</span></td><td><span class="mono">FIELD_TICKET</span></td><td>List <span class="mono">[expiry_unix_float, ticket_bytes_16B]</span> — lets sender bypass PoW stamp for return replies!</td></tr>
+        <tr><td><span class="mono">0x0D</span></td><td><span class="mono">FIELD_EVENT</span></td><td>Structured event notification payload.</td></tr>
+        <tr><td><span class="mono">0x0E</span></td><td><span class="mono">FIELD_RNR_REFS</span></td><td>NomadNet / Reticulum resource references.</td></tr>
+        <tr><td><span class="mono">0x0F</span></td><td><span class="mono">FIELD_RENDERER</span></td><td>Hint byte: <span class="mono">0x00</span> plain, <span class="mono">0x01</span> Micron, <span class="mono">0x02</span> Markdown, <span class="mono">0x03</span> BBCode.</td></tr>
+        <tr><td><span class="mono">0x30</span></td><td><span class="mono">FIELD_REPLY_TO</span></td><td>Bytes: full 32B <span class="mono">LXMessage.hash</span> being replied to.</td></tr>
+        <tr><td><span class="mono">0x31</span></td><td><span class="mono">FIELD_REPLY_QUOTE</span></td><td>UTF-8 bytes of quoted excerpt.</td></tr>
+        <tr><td><span class="mono">0x40</span></td><td><span class="mono">FIELD_REACTION</span></td><td>Dict: <span class="mono">{0x00: target_hash_32B, 0x01: utf8_emoji_bytes}</span>.</td></tr>
+        <tr><td><span class="mono">0x41</span></td><td><span class="mono">FIELD_COMMENT</span></td><td>Dict: <span class="mono">{0x00: target_hash_32B}</span> (body carries the comment text).</td></tr>
+        <tr><td><span class="mono">0x42</span></td><td><span class="mono">FIELD_CONTINUATION</span></td><td>Dict: <span class="mono">{0x00: earlier_hash_32B}</span> (body carries continuation text).</td></tr>
+        <tr><td><span class="mono">0xFB</span></td><td><span class="mono">FIELD_CUSTOM_TYPE</span></td><td>Custom embedded protocol tag.</td></tr>
+        <tr><td><span class="mono">0xFC</span></td><td><span class="mono">FIELD_CUSTOM_DATA</span></td><td>Custom embedded protocol binary payload.</td></tr>
+        <tr><td><span class="mono">0xFD</span></td><td><span class="mono">FIELD_CUSTOM_META</span></td><td>Optional metadata for custom payload.</td></tr>
+        <tr><td><span class="mono">0xFE / 0xFF</span></td><td><span class="mono">NON_SPECIFIC / DEBUG</span></td><td>Non-standard / debugging payloads.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Audio Mode Bytes (<span class="mono">FIELD_AUDIO</span>)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Range / Byte</th>
+          <th>Modes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0x01 .. 0x09</span></td><td>Codec2: <span class="mono">450PWB (0x01)</span>, <span class="mono">450 (0x02)</span>, <span class="mono">700C (0x03)</span>, <span class="mono">1200 (0x04)</span>, <span class="mono">1300 (0x05)</span>, <span class="mono">1400 (0x06)</span>, <span class="mono">1600 (0x07)</span>, <span class="mono">2400 (0x08)</span>, <span class="mono">3200 (0x09)</span>.</td></tr>
+        <tr><td><span class="mono">0x10 .. 0x19</span></td><td>Opus: <span class="mono">OGG (0x10)</span>, <span class="mono">LBW (0x11)</span>, <span class="mono">MBW (0x12)</span>, <span class="mono">PTT (0x13)</span>, <span class="mono">RT_HDX (0x14)</span>, <span class="mono">RT_FDX (0x15)</span>, <span class="mono">STANDARD (0x16)</span>, <span class="mono">HQ (0x17)</span>, <span class="mono">BROADCAST (0x18)</span>, <span class="mono">LOSSLESS (0x19)</span>.</td></tr>
+        <tr><td><span class="mono">0xFF</span></td><td><span class="mono">AM_CUSTOM</span> — client determines codec from payload bytes.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>6. Delivery Announce Format, Stamps &amp; Tickets</h2>
+    <ul>
+      <li><strong>Delivery Announce <span class="mono">app_data</span> (v0.5.0+ / v1.3.2):</strong> MessagePack list <span class="mono">[display_name_utf8_bytes_or_null, stamp_cost_int_or_null, optional_flags_list, optional_fractional_stamp_cost_float]</span>. If <span class="mono">app_data[0]</span> is NOT a MessagePack fixarray (<span class="mono">0x90..0x9F</span>) or array16 (<span class="mono">0xDC</span>), treat the raw bytes as a legacy UTF-8 display name. If element 3 is present and float/int, prefer it over element 1 (transitional fractional cost compatibility with RNS 1.6.2).</li>
+      <li><strong>Stamp Workblock (<span class="mono">LXStamper.py</span> in v1.3.2):</strong> Uses RNS v1.6.2 universal non-expanded workblock (<span class="mono">WORKBLOCK_EXPAND_ROUNDS = 0</span>, <span class="mono">WORKBLOCK_EXPAND_ROUNDS_PN = 0</span>, <span class="mono">WORKBLOCK_EXPAND_ROUNDS_PEERING = 0</span>). For backward compatibility, validators check <span class="mono">no_expand=True</span> FIRST, then fall back to legacy rounds (<span class="mono">3000</span> delivery, <span class="mono">1000</span> PN, <span class="mono">25</span> peering). Stamp size is always <strong>32 bytes</strong>.</li>
+      <li><strong>Tickets (<span class="mono">COST_TICKET = 0x100</span>):</strong> Inbound tickets live for <span class="mono">TICKET_EXPIRY = 21 days</span> (+ <span class="mono">TICKET_GRACE = 5 days</span>), renew when &lt; <span class="mono">TICKET_RENEW = 14 days</span> remain, minimum resend interval <span class="mono">TICKET_INTERVAL = 1 day</span>. Ticket bytes are 16 bytes random; a valid ticket inside <span class="mono">FIELD_TICKET</span> unlocks zero-cost stamp verification (<span class="mono">0x100</span>).</li>
+      <li><strong>Router Timers (<span class="mono">LXMRouter.py</span>):</strong> <span class="mono">PROCESSING_INTERVAL = 4s</span>, <span class="mono">DELIVERY_RETRY_WAIT = 10s</span>, <span class="mono">MAX_DELIVERY_ATTEMPTS = 5</span>, <span class="mono">PATH_REQUEST_WAIT = 7s</span>, <span class="mono">PATH_REQUEST_DEBOUNCE = 60s</span>, <span class="mono">MAX_PATHLESS_TRIES = 1</span>, <span class="mono">LINK_MAX_INACTIVITY = 1200s</span>, <span class="mono">MESSAGE_EXPIRY = 30 days</span>, <span class="mono">STAMP_COST_EXPIRY = 45 days</span>, <span class="mono">DELIVERY_LINK_COST = 3.25</span>.</li>
+      <li><strong>Slow-Link Awareness:</strong> <span class="mono">SLOW_INTERFACE_BITRATE = 2000 bps</span>, <span class="mono">AIRTIME_AWARE_MTU_TIME = 0.5s</span>.</li>
+    </ul>
+
+    <h2>7. SQLite Storage Schema (<span class="mono">lxmf/state.db</span>)</h2>
+    <p>WAL mode, <span class="mono">auto_vacuum = INCREMENTAL</span>, <span class="mono">synchronous = NORMAL</span>, <span class="mono">journal_size_limit = 8388608</span>, <span class="mono">busy_timeout = 1500</span>, <span class="mono">PRAGMA user_version = 1</span>:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Table</th>
+          <th>Columns (Primary Key in Bold)</th>
+          <th>Index</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">stamp_costs</span></td><td><strong>destination_hash BLOB</strong>, updated REAL, used REAL, cost REAL</td><td><span class="mono">updated</span></td></tr>
+        <tr><td><span class="mono">delivered_transient_ids</span></td><td><strong>transient_id BLOB</strong>, received REAL</td><td><span class="mono">received</span></td></tr>
+        <tr><td><span class="mono">processed_transient_ids</span></td><td><strong>transient_id BLOB</strong>, received REAL</td><td><span class="mono">received</span></td></tr>
+        <tr><td><span class="mono">tickets_outbound</span></td><td><strong>destination_hash BLOB</strong>, expires REAL, ticket BLOB</td><td>—</td></tr>
+        <tr><td><span class="mono">tickets_inbound</span></td><td><strong>ticket BLOB</strong>, destination_hash BLOB, expires REAL</td><td><span class="mono">destination_hash</span></td></tr>
+        <tr><td><span class="mono">ticket_deliveries</span></td><td><strong>destination_hash BLOB</strong>, timestamp REAL</td><td>—</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-bad">
+      <span class="box-title">Critical Do Not Rules</span>
+      <ul>
+        <li>Do <strong>not</strong> include the stamp inside <span class="mono">hashed_part</span> when computing <span class="mono">message_hash</span> or verifying the signature! In <span class="mono">LXMessage.pack()</span>, <span class="mono">hashed_part</span> uses the 4-element payload, <span class="mono">hash = SHA-256(hashed_part)</span>, the optional 32B stamp is appended as element 4 (making 5 elements), and <span class="mono">signature = Ed25519.sign(hashed_part || hash)</span>. Always drop element 4 before hashing and verifying.</li>
+        <li>Do <strong>not</strong> put LXMF code inside your pure <span class="mono">RNS</span> core package; keep it as a separate library/crate.</li>
+        <li>Do <strong>not</strong> send <span class="mono">destination_hash</span> inside an <span class="mono">OPPORTUNISTIC</span> single-packet body — recipients prepend their own hash automatically.</li>
+      </ul>
+    </div>
+
+    <h2>8. Propagation Node — Store-and-Forward (<span class="mono">LXMRouter</span> + <span class="mono">LXMPeer</span> + <span class="mono">lxmd</span>)</h2>
+    <p>Propagation Nodes are built directly into <span class="mono">markqvist/LXMF v1.3.2</span>. When a friend turns off their radio, a Propagation Node acts as an encrypted drop-box: senders upload a stamped ciphertext, neighbor nodes replicate it, and the recipient fetches and deletes it when back online.</p>
+
+    <h3>8.1 Propagation Node Announce (8-Element MsgPack Array)</h3>
+    <p>Announced after <span class="mono">NODE_ANNOUNCE_DELAY = 20s</span> on <span class="mono">lxmf.propagation</span>:</p>
+    <table>
+      <thead>
+        <tr><th>Index</th><th>Type</th><th>Exact Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">0</span></td><td>bool</td><td>Legacy LXMF PN support flag (<span class="mono">false</span> in v1.3.2).</td></tr>
+        <tr><td><span class="mono">1</span></td><td>int</td><td>Current node timebase (Unix seconds).</td></tr>
+        <tr><td><span class="mono">2</span></td><td>bool</td><td>Node active flag (<span class="mono">propagation_node AND NOT from_static_only</span>).</td></tr>
+        <tr><td><span class="mono">3</span></td><td>int</td><td><span class="mono">propagation_per_transfer_limit</span> in KB (default <span class="mono">256</span> KB).</td></tr>
+        <tr><td><span class="mono">4</span></td><td>int</td><td><span class="mono">propagation_per_sync_limit</span> in KB (default <span class="mono">256 * 40 = 10,240</span> KB).</td></tr>
+        <tr><td><span class="mono">5</span></td><td>list[3]</td><td>Ceiling integer stamp costs: <span class="mono">[ceil(stamp_cost), ceil(flexibility), ceil(peering_cost)]</span>.</td></tr>
+        <tr><td><span class="mono">6</span></td><td>map</td><td>Metadata dict using integer keys: <span class="mono">0x00</span> version (required), <span class="mono">0x01</span> UTF-8 name, <span class="mono">0x02</span> sync stratum, <span class="mono">0x03</span> throttle, <span class="mono">0x04</span> auth band, <span class="mono">0x05</span> util pressure, <span class="mono">0xFE</span> impl name (required, e.g. <span class="mono">"lxmd"</span>), <span class="mono">0xFF</span> custom.</td></tr>
+        <tr><td><span class="mono">7</span></td><td>list[3]</td><td>Transitional exact fractional costs: <span class="mono">[stamp_cost, flexibility, peering_cost]</span> (preferred over index 5 when present).</td></tr>
+      </tbody>
+    </table>
+
+    <h3>8.2 Stamp Costs, Limits &amp; Peering Constants</h3>
+    <table>
+      <thead>
+        <tr><th>Constant</th><th>Default</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">PROPAGATION_COST</span></td><td><span class="mono">22.5</span></td><td>Target PoW value for stored messages (min floor <span class="mono">13.0</span>; peer flex tolerance <span class="mono">3.0</span>).</td></tr>
+        <tr><td><span class="mono">PEERING_COST</span></td><td><span class="mono">23.2</span></td><td>PoW cost required for peer <span class="mono">/offer</span> peering key (max willing to generate <span class="mono">31.5</span>).</td></tr>
+        <tr><td><span class="mono">PROPAGATION_LINK_COST</span></td><td><span class="mono">3.25</span></td><td>RNS v1.6.2 Link keystamp cost protecting <span class="mono">lxmf.propagation</span>.</td></tr>
+        <tr><td><span class="mono">MAX_PEERS / AUTOPEER</span></td><td><span class="mono">20 / True</span></td><td>Max tracked neighbor PNs; auto-peer within <span class="mono">MAXDEPTH = 4</span> hops.</td></tr>
+        <tr><td><span class="mono">PROPAGATION_LIMIT</span></td><td><span class="mono">256 KB</span></td><td>Per-transfer upload cap (<span class="mono">SYNC_LIMIT = 10,240 KB</span>, <span class="mono">DELIVERY_LIMIT = 1,000 KB</span>).</td></tr>
+        <tr><td><span class="mono">MAX_INBOUND_SYNCS</span></td><td><span class="mono">3</span></td><td>Concurrent inbound peer sync Resources allowed.</td></tr>
+        <tr><td><span class="mono">PN_STAMP_THROTTLE</span></td><td><span class="mono">300 s</span></td><td>Cooldown applied to peers failing stamp checks or overloading node.</td></tr>
+        <tr><td><span class="mono">P_LINK_MAX_INACTIVITY</span></td><td><span class="mono">180 s</span></td><td>Idle link teardown timeout on propagation links.</td></tr>
+        <tr><td><span class="mono">MAX_UNREACHABLE</span></td><td><span class="mono">14 days</span></td><td>Drop stale unreachable peer after 14 days (<span class="mono">SYNC_BACKOFF_STEP = 12 min</span>, <span class="mono">PATH_REQUEST_GRACE = 7.5s</span>).</td></tr>
+      </tbody>
+    </table>
+
+    <h3>8.3 Link RPC Endpoints, Sync Upload &amp; Error Codes</h3>
+    <p>All RPCs run over an identified RNS <span class="mono">Link</span> using MessagePack bodies:</p>
+    <table>
+      <thead>
+        <tr><th>Destination / Path</th><th>Request Payload</th><th>Response Payload</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">lxmf.propagation</span><br /><span class="mono">/offer</span></td>
+          <td><span class="mono">[peering_key_32B, [transient_id_32B, ...]]</span><br />Validate key against <span class="mono">server_id_hash (16B) || remote_id_hash (16B)</span> (<span class="mono">no_expand=True</span> first, then legacy <span class="mono">expand_rounds=25</span>).</td>
+          <td><span class="mono">false</span> (none wanted), <span class="mono">true</span> (all wanted — send Resource), list of wanted IDs, or error byte <span class="mono">0xF0..0xFE</span>.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">lxmf.propagation</span><br /><span class="mono">/get</span></td>
+          <td><span class="mono">[want_ids_or_null, have_ids_or_null, optional_limit_kb_float]</span><br />Caller must call <span class="mono">link.identify()</span> first!</td>
+          <td>Both <span class="mono">null</span>: returns list of caller’s available 32B <span class="mono">transient_id</span>s sorted smallest-first. Otherwise: deletes caller-owned <span class="mono">have</span> IDs, returns <span class="mono">lxmf_data</span> blobs (<strong>trailing 32B stamp stripped!</strong>) inside <span class="mono">limit_kb * 1000</span> bytes (+16B/msg overhead, 24B base).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">lxmf.propagation.control</span><br /><span class="mono">/pn/get/stats</span></td>
+          <td>Empty (caller must be in <span class="mono">control_allowed_list</span>).</td>
+          <td>Stats dict (uptime, message count, storage bytes, peer table metrics).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">lxmf.propagation.control</span><br /><span class="mono">/pn/peer/sync</span> &amp; <span class="mono">/pn/peer/unpeer</span></td>
+          <td>16-byte peer <span class="mono">destination_hash</span>.</td>
+          <td><span class="mono">true</span> or error code (<span class="mono">0xFD</span>, <span class="mono">0xF4</span>, <span class="mono">0xF1</span>).</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>Upload Payload:</strong> Link Packet or Resource carrying MessagePack <span class="mono">[sender_timebase_float, [transient_data, ...]]</span> where <span class="mono">transient_data = dest_hash (16B) || encrypted_lxmf || stamp (32B)</span>. Strip trailing 32B stamp, compute <span class="mono">transient_id = SHA-256(lxm_data)</span>, validate stamp (<span class="mono">no_expand=True</span> then legacy <span class="mono">1000</span> rounds), verify <span class="mono">entry[0] == caller_delivery_dest_hash</span> on every <span class="mono">/get</span> read/delete, and persist peer maps across restarts.</p>
+    <p><strong>PN Error Codes:</strong> <span class="mono">0xF0 NO_IDENTITY</span>, <span class="mono">0xF1 NO_ACCESS</span>, <span class="mono">0xF3 INVALID_KEY</span>, <span class="mono">0xF4 INVALID_DATA</span>, <span class="mono">0xF5 INVALID_STAMP</span>, <span class="mono">0xF6 THROTTLED</span>, <span class="mono">0xFD NOT_FOUND</span>, <span class="mono">0xFE TIMEOUT</span>. <strong>Sync strategies:</strong> <span class="mono">STRATEGY_LAZY = 0x01</span>, <span class="mono">STRATEGY_PERSISTENT = 0x02</span> (default, ticks every <span class="mono">6s</span>; rotation pool <span class="mono">FASTEST_N_RANDOM_POOL = 2</span>, headroom <span class="mono">10%</span>, max ratio <span class="mono">0.5</span>; batch validate &ge; <span class="mono">256</span> stamps).</p>
+
+    <div class="footer-nav">
+      <a href="../utilities/utilities.html">&larr; Utilities</a>
+      <a href="./lxst.html">Next: LXST Signal Transport &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

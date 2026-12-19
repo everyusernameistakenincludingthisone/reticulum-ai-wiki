@@ -16,6 +16,8 @@
         <a href="./crypto/x25519.html">Crypto</a>
         <a href="./interfaces/interface-base.html">Interfaces</a>
         <a href="./utilities/utilities.html">Utilities</a>
+        <a href="#ecosystem">Ecosystem</a>
+        <a href="#ext-interfaces">Ext Interfaces</a>
         <a href="../index.html">Interactive Hub</a>
       </nav>
     </div>
@@ -87,8 +89,49 @@
       <a class="card" href="./utilities/utilities.html"><strong>All 12 Built-In RNS Tools</strong><span>Daemon, status, path lookup, ping probe, identity tool, file copy, remote shell, git over RNS, and radio flasher.</span></a>
     </div>
 
+    <div class="box-warn">
+      <span class="box-title">Strictly Separated from Pure RNS Core</span>
+      Sections 6 and 7 below are <strong>optional ecosystem protocols, apps, and extended interfaces</strong>. Do <strong>not</strong> merge them into pure Reticulum Core (<span class="mono">markqvist/Reticulum v1.6.2</span>). Build them only as separate layers on top of Core when requested.
+    </div>
+
+    <h2 id="ecosystem">6. Ecosystem Protocols &amp; Tools (<span class="mono">ecosystem/</span> — Separated from Core)</h2>
+    <div class="grid">
+      <a class="card" href="./ecosystem/lxmf.html"><strong>LXMF (v1.3.2)</strong><span>Complete LXMF spec in one page: 96B wire format, fields, stamps, tickets, <span class="mono">lxm://</span> QR paper letters, <span class="mono">lxma://</span> contacts, and Propagation Node store-and-forward RPC.</span></a>
+      <a class="card" href="./ecosystem/lxst.html"><strong>LXST (v0.6.0)</strong><span>Lightweight Extensible Signal Transport: streaming audio pipeline, Link signals, Codec2, Opus, and Raw PCM framing.</span></a>
+      <a class="card" href="./ecosystem/radio.html"><strong>Radio / Telephony (v0.6.0)</strong><span>Real-time bidirectional voice calls and half-duplex radio signaling layered on top of LXST Links.</span></a>
+      <a class="card" href="./ecosystem/rrc.html"><strong>RRC Chat (v0.3.2)</strong><span>Reticulum Relay Chat (<span class="mono">kc1awv/rrcd</span>): rooms, nick/mode commands, envelope wire format, and relay server protocol.</span></a>
+      <a class="card" href="./ecosystem/nomadnet.html"><strong>NomadNet (v1.5.2)</strong><span>Off-grid node pages, file serving, request paths, Micron markup parser spec, and dynamic executable pages.</span></a>
+      <a class="card" href="./ecosystem/retibbs.html"><strong>RetiBBS (commit 7c26d2c)</strong><span>Bulletin board system over Reticulum Links and LXMF: menus, message boards, reply protocol, and live chat rooms.</span></a>
+      <a class="card" href="./ecosystem/rns-filesync.html"><strong>RNS-Filesync</strong><span>Decentralized P2P directory sync: 4 KB delta-block SHA-256 Resources, 7 MsgPack control msgs, path jail, and <span class="mono">rngit</span> ACLs.</span></a>
+      <a class="card" href="./ecosystem/telemetry-maps.html"><strong>Telemetry &amp; Offline Maps</strong><span>Sideband/Columba/MeshChatX/RCH <span class="mono">Sensor.SID_*</span> binary GPS packing, MBTiles SQLite schema, UTM/MGRS/Plus Codes, and MQTT bridge.</span></a>
+      <a class="card" href="./ecosystem/lrgp.html"><strong>LRGP (v0.4 Gaming)</strong><span>Lightweight Reticulum Gaming Protocol: 2-player games over LXMF (<span class="mono">0xFB</span>/<span class="mono">0xFD</span>, 200B envelope, replay cache, Chess/TTT/Connect-4).</span></a>
+      <a class="card" href="./ecosystem/rch.html"><strong>RCH / R3AKT Community Hub</strong><span>Cross-client emergency coordination over LXMF <span class="mono">FIELD_COMMANDS (0x09)</span>: missions, checklists, topics, markers, EAM, and TAK bridge.</span></a>
+      <a class="card" href="./ecosystem/rnview.html"><strong>rnview (Remote View)</strong><span>Official Markqvist remote camera snapshot utility over <span class="mono">rnview.remote</span> Link RPC <span class="mono">/image</span> returning WebP frames.</span></a>
+    </div>
+
+    <h2 id="ext-interfaces">7. Extended Non-Core Interfaces (<span class="mono">ext-interfaces/</span> — One Page Per Interface)</h2>
+    <div class="grid">
+      <a class="card" href="./ext-interfaces/yggdrasil.html"><strong>Yggdrasil (MeshChatX v5.0.0)</strong><span>FOLLOWS upstream: standard RNS TCP over <span class="mono">200::/7</span> Yggdrasil TUN IPv6 addresses.</span></a>
+      <a class="card" href="./ext-interfaces/hotspot.html"><strong>Hotspot (MeshChatX v5.0.0)</strong><span>FOLLOWS upstream: Android Local-Only Hotspot AP + <span class="mono">WIFI:</span> QR/NFC handoff + RNS Auto/UDP.</span></a>
+      <a class="card" href="./ext-interfaces/wifi-join.html"><strong>Wi-Fi Join (MeshChatX v5.0.0)</strong><span>FOLLOWS URI + IMPROVES binding: strict <span class="mono">WIFI:</span> parser and per-socket <span class="mono">bindSocket()</span>.</span></a>
+      <a class="card" href="./ext-interfaces/wifi-aware.html"><strong>Wi-Fi Aware (MeshChatX &amp; Go)</strong><span>FOLLOWS verbatim: NAN <span class="mono">meshchatx-locallink-v1</span>, <span class="mono">MCX1:</span>, <span class="mono">DPREQ</span>, TCP <span class="mono">42434</span> HDLC.</span></a>
+      <a class="card" href="./ext-interfaces/wifi-direct.html"><strong>Wi-Fi Direct (MeshChatX v5.0.0)</strong><span>FOLLOWS upstream: <span class="mono">DIRECT-mc-</span> 2.4 GHz Group Owner + unambiguous alphabet + <span class="mono">WIFI:</span> handoff.</span></a>
+      <a class="card" href="./ext-interfaces/nfc.html"><strong>NFC HCE (MeshChatX v5.0.0)</strong><span>FOLLOWS upstream: ISO-DEP HCE AID <span class="mono">F04D43585331</span>, <span class="mono">MCX1</span> header, 245B APDU chunks.</span></a>
+      <a class="card" href="./ext-interfaces/satellite.html"><strong>Satellite (MeshChatX + SBD Profile)</strong><span>FOLLOWS RNS for IP sats; BREAKS raw framing via 4B fragment bridge for &lt;500B narrowband modems.</span></a>
+      <a class="card" href="./ext-interfaces/bluetooth.html"><strong>Bluetooth LE Peer (RatSpeak v1.6.0)</strong><span>SINGLE standard (<span class="mono">13370001-...</span>): BREAKS Columba for privacy &amp; DoS safety. Peer-to-peer only (no RNode-BT).</span></a>
+      <a class="card" href="./ext-interfaces/websocket.html"><strong>WebSocket (RFC 6455)</strong><span>FOLLOWS Reticulum-Go: binary opcode <span class="mono">0x02</span> frames (1 frame = 1 raw RNS packet, no HDLC).</span></a>
+      <a class="card" href="./ext-interfaces/https.html"><strong>HTTPS Long-Poll</strong><span>BREAKS <span class="mono">RNS-over-HTTP</span>: full-duplex <span class="mono">POST /rns/send</span> + <span class="mono">GET /rns/poll</span> with SPKI pinning.</span></a>
+      <a class="card" href="./ext-interfaces/quic.html"><strong>QUIC (<span class="mono">ALPN "rns"</span>)</strong><span>FOLLOWS Reticulum-Go: UDP + TLS 1.3 port <span class="mono">4242</span>, 1 bidi HDLC stream, SPKI pin or IFAC.</span></a>
+      <a class="card" href="./ext-interfaces/webtransport.html"><strong>WebTransport (HTTP/3)</strong><span>FOLLOWS Reticulum-Go: browser-friendly <span class="mono">/rns</span> port <span class="mono">4433</span>, datagram/stream/dual modes.</span></a>
+      <a class="card" href="./ext-interfaces/dns-rendezvous.html"><strong>DNS Rendezvous (TXT)</strong><span>FOLLOWS Reticulum-Go: polls <span class="mono">rns=udp://host:port</span> TXT records every 60s for plain UDP.</span></a>
+      <a class="card" href="./ext-interfaces/iodine-dns.html"><strong>Iodine DNS Tunnel Preset</strong><span>FOLLOWS UDPInterface: <span class="mono">dns0</span> (<span class="mono">10.0.0.1:6969</span>, 20 kbps cap) through DNS-only firewalls.</span></a>
+      <a class="card" href="./ext-interfaces/vsock.html"><strong>AF_VSOCK (Host &harr; VM)</strong><span>FOLLOWS Reticulum-Go: Linux virtio sockets (CID <span class="mono">2</span> host, port <span class="mono">4242</span>), HDLC framing.</span></a>
+      <a class="card" href="./ext-interfaces/modem73.html"><strong>Modem73 HF Interface</strong><span>FOLLOWS Reticulum-Go: KISS TCP <span class="mono">8001</span> + 4B-BE JSON control <span class="mono">8073</span> (1 MiB cap, dynamic MTU).</span></a>
+      <a class="card" href="./ext-interfaces/sdr.html"><strong>SDR Transceiver (Lab Only)</strong><span>Experimental burst modem (<span class="mono">mock</span>, <span class="mono">rtltcp</span>, <span class="mono">rtlsdr</span>, <span class="mono">hackrf</span>) at 433 MHz / 2 MSPS.</span></a>
+    </div>
+
     <div class="footer-nav">
-      <span>Pure RNS Core · Static Wiki Root</span>
+      <span>Pure RNS Core + Separated Ecosystem Wiki · 60 Static Pages</span>
       <a href="./ai-start.html">Next: AI Start Interview &rarr;</a>
     </div>
   </main>

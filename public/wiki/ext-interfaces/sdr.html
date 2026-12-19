@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SDR Transceiver Interface — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./modem73.html">&larr; Modem73 HF</a>
+        <a href="../index.html">Back to Index</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / sdr.html · Upstream: Reticulum-Go sdr.go (Separated from Core)</p>
+    <h1>SDR Transceiver Interface (Software-Defined Radio)</h1>
+    <p class="lead">
+      Experimental interface binding Reticulum directly to software-defined radio backends (RTL-SDR, HackRF, <span class="mono">rtl_tcp</span>, or an in-memory <span class="mono">mock</span> backend) using a burst modem DSP pipeline.
+    </p>
+
+    <div class="box-bad">
+      <span class="box-title">Lab / Experimental Use Only</span>
+      This interface is designed for RF lab testing and experimentation — follow local amateur/ISM spectrum licensing, band plans, and TX power limits before transmitting on any real antenna. For turnkey field LoRa/packet radio, use <a href="../interfaces/rnode.html">RNodeInterface</a> instead.
+    </div>
+
+    <h2>1. Backends &amp; Configuration Constants</h2>
+    <table>
+      <thead>
+        <tr><th>Parameter</th><th>Allowed / Default Value</th><th>Notes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Backend Drivers</td><td><span class="mono">mock</span> | <span class="mono">rtltcp</span> | <span class="mono">rtlsdr</span> | <span class="mono">hackrf</span></td><td><span class="mono">rtlsdr</span>/<span class="mono">rtltcp</span> are RX-only; <span class="mono">hackrf</span> supports half-duplex TX/RX; <span class="mono">mock</span> runs loopback unit tests.</td></tr>
+        <tr><td>Frequency</td><td><span class="mono">433,000,000 Hz</span> (433 MHz)</td><td>Tuned via <span class="mono">dev.Tune(freq_hz)</span>.</td></tr>
+        <tr><td>Sample Rate</td><td><span class="mono">2,000,000 SPS</span> (2 MSPS)</td><td>Configured via <span class="mono">dev.SetSampleRate(rate)</span>.</td></tr>
+        <tr><td>RX / TX Gain</td><td><span class="mono">rx_gain = 20</span> · <span class="mono">tx_gain = 10</span></td><td>Passed to <span class="mono">SetRXGain</span> / <span class="mono">SetTXGain</span>.</td></tr>
+        <tr><td>Modem Mode</td><td><span class="mono">"burst"</span> (only valid value)</td><td>Rejects unknown modem strings at init time.</td></tr>
+        <tr><td><span class="mono">sdrDefaultBitrate</span></td><td><span class="mono">1,200 bps</span></td><td>Reported nominal bitrate for RNS announce throttling.</td></tr>
+        <tr><td>IFAC</td><td>Standard <span class="mono">ApplyIFACOutbound</span></td><td>Applied before burst modulation; validated after demodulation.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-warn">
+      <span class="box-title">Compatibility Decision: Custom Experimental PHY</span>
+      The <span class="mono">burst</span> DSP framing in <span class="mono">Reticulum-Go</span> is <strong>not</strong> wire-compatible with RNode LoRa, AX.25/KISS, or FreeDV/Modem73. Two stations MUST run matching <span class="mono">burst</span> modem parameters (frequency, sample rate, symbol timing) to decode each other.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./modem73.html">&larr; Modem73 HF</a>
+      <a href="../index.html">Back to Index &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rnview — Remote View Utility Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./rch.html">&larr; RCH</a>
+        <a href="../ext-interfaces/bluetooth.html">Next: Bluetooth LE Peer &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ecosystem">ecosystem</a> / rnview.html · Upstream: markqvist/rnview (Separated from Core)</p>
+    <h1>rnview — Remote Camera Snapshot Utility</h1>
+    <p class="lead">
+      <span class="mono">rnview</span> is Mark Qvist’s minimal official remote-camera utility for Reticulum. A listener opens a camera, waits for an authorized peer to connect over an encrypted <a href="../core/link.html">Link</a>, captures a single WebP frame resized to the requested dimensions/quality, and returns the raw bytes over Link RPC.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      <span class="mono">rnview</span> is a standalone ecosystem tool (not bundled inside <span class="mono">rns</span>) built directly on <a href="../core/destination.html">Destination</a>, <a href="../core/link.html">Link</a>, and <a href="../core/resource.html">Resource</a>-backed request/response RPC.
+    </div>
+
+    <h2>1. Destination, Auth &amp; RPC Contract</h2>
+    <table>
+      <thead>
+        <tr><th>Parameter</th><th>Exact Value / Rule</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>App Name &amp; Aspects</td><td><span class="mono">APP_NAME = "rnview"</span>, aspect <span class="mono">"remote"</span> &rarr; full name <span class="mono">rnview.remote</span> (<span class="mono">SINGLE</span>, <span class="mono">IN</span>).</td></tr>
+        <tr><td>Identity Storage</td><td><span class="mono">~/.config/rnview/identity</span> (64B RNS Identity; generated on first run).</td></tr>
+        <tr><td>Access Control</td><td><span class="mono">RNS.Destination.ALLOW_LIST</span> on <span class="mono">/image</span>; peer MUST call <span class="mono">link.identify()</span> and match an allowed identity hash (<span class="mono">-a &lt;hex&gt;</span>).</td></tr>
+        <tr><td>RPC Path</td><td><span class="mono">/image</span></td></tr>
+        <tr><td>Request Payload</td><td>Optional MessagePack map with integer/string keys: <span class="mono">"q"</span> (WebP quality <span class="mono">0..100</span>, default <span class="mono">35</span>), <span class="mono">"w"</span> (output width px, default <span class="mono">1280</span>), <span class="mono">"h"</span> (output height px, default <span class="mono">720</span>).</td></tr>
+        <tr><td>Response Payload</td><td>Raw binary bytes of a single encoded <strong>WebP</strong> image (or <span class="mono">None</span> on capture failure).</td></tr>
+        <tr><td>Announce Interval</td><td>Minimum enforced interval: <strong><span class="mono">60 s</span></strong> (optional <span class="mono">-b/--announce</span> flag).</td></tr>
+        <tr><td>Client Path Timeout</td><td><span class="mono">Fetcher.DEFAULT_TIMEOUT = 3 s</span> polling every <span class="mono">0.1 s</span>.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box-warn">
+      <span class="box-title">Implementation Notes</span>
+      The listener keeps the camera warm in a background thread dropping stale queued frames so <span class="mono">/image</span> always returns the latest frame. Notice that <span class="mono">rnview</span> mutates its default <span class="mono">quality</span> when a request supplies <span class="mono">"q"</span>; clean implementations should scope <span class="mono">q</span>/<span class="mono">w</span>/<span class="mono">h</span> per request while preserving the exact wire map <span class="mono">{"q", "w", "h"} &rarr; raw WebP</span>.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./rch.html">&larr; Reticulum Community Hub (RCH)</a>
+      <a href="../ext-interfaces/bluetooth.html">Next: Bluetooth LE Peer &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

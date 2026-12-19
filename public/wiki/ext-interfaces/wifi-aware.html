@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wi-Fi Aware Interface — Extended Interface Spec (MeshChatX v5.0.0)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./wifi-join.html">&larr; Wi-Fi Join</a>
+        <a href="./wifi-direct.html">Next: Wi-Fi Direct &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / wifi-aware.html · Upstream: Quad4-Software/MeshChatX v5.0.0 (AwareInterface.py + AwareSession.java)</p>
+    <h1>Wi-Fi Aware (NAN) Interface (Extended Ecosystem)</h1>
+    <p class="lead">
+      Wi-Fi Aware lets two phones sitting nearby automatically discover each other and build a fast private Wi-Fi pipe straight between their radios—no router, no hotspot password, no QR scan, and zero interruption to your normal home Wi-Fi or cellular data.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Separation from Pure RNS Core</span>
+      <span class="mono">AwareInterface</span> is an <strong>extended ecosystem interface</strong> from MeshChatX v5.0.0, <strong>not</strong> part of pure Reticulum (<span class="mono">markqvist/Reticulum v1.6.2</span>). It wraps Android’s Neighbor Awareness Networking (NAN) API (API 26+) and carries standard HDLC-framed RNS packets over IPv6 peer-to-peer data-path TCP sockets.
+    </div>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS MeshChatX v5.0.0 Verbatim</span>
+      This spec <strong>FOLLOWS</strong> MeshChatX v5.0.0’s exact <span class="mono">AwareInterface.py</span> + <span class="mono">AwareSession.java</span> service name, passphrase prefix, <span class="mono">DPREQ</span> trigger, TCP port <span class="mono">42434</span>, rate limits, and HDLC wire framing so Android peers interoperate out of the box.
+    </div>
+
+    <h2>1. Exact Constants &amp; Wire Parameters</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Constant</th>
+          <th>Exact Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">SERVICE_NAME</span></td>
+          <td><span class="mono">meshchatx-locallink-v1</span></td>
+          <td>NAN publish/subscribe service identifier (UTF-8 string).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">AWARE_TCP_PORT</span></td>
+          <td><span class="mono">42434</span></td>
+          <td>TCP server port opened by the <span class="mono">publish</span> responder over the NAN IPv6 data-path.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">INFO_PREFIX</span></td>
+          <td><span class="mono">MCX1:</span> + 32 hex chars</td>
+          <td>Service-specific info containing <span class="mono">MCX1:</span> followed by 16 random bytes hex-encoded as the ephemeral data-path passphrase (37 bytes total, strictly &le; 64B). <strong>Zero RNS identity or mesh metadata!</strong></td>
+        </tr>
+        <tr>
+          <td>Trigger Message</td>
+          <td><span class="mono">DPREQ</span> (exact 5 UTF-8 bytes)</td>
+          <td>Sent by subscriber via NAN out-of-band <span class="mono">sendMessage</span> to ask publisher to accept a data path.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_PEERS</span></td>
+          <td><span class="mono">8</span> (default config <span class="mono">peers = 4</span>)</td>
+          <td>Hard upper limit enforced in both Python (<span class="mono">MAX_PEERS_LIMIT = 8</span>) and Java (<span class="mono">MAX_PEERS = 8</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_PENDING_DPREQ</span></td>
+          <td><span class="mono">3</span></td>
+          <td>Maximum concurrent unestablished data-path requests accepted by publisher.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MIN_DPREQ_INTERVAL_MS</span></td>
+          <td><span class="mono">2000</span> ms (2s)</td>
+          <td>Minimum delay between <span class="mono">DPREQ</span> triggers from the same peer.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">DPREQ_WINDOW_MS</span></td>
+          <td><span class="mono">60000</span> ms (60s)</td>
+          <td>Sliding window for per-peer <span class="mono">DPREQ</span> rate limiting.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">MAX_DPREQ_PER_WINDOW</span></td>
+          <td><span class="mono">6</span></td>
+          <td>Maximum <span class="mono">DPREQ</span> messages accepted per peer inside the 60s window.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">READ_BUFFER</span></td>
+          <td><span class="mono">65536</span> bytes</td>
+          <td>Socket read chunk buffer size.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">BITRATE_GUESS</span></td>
+          <td><span class="mono">10_000_000</span> bps (10 Mbps)</td>
+          <td>Reported to RNS Transport for announce rate budgeting.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">DEFAULT_IFAC_SIZE</span></td>
+          <td><span class="mono">16</span> bytes</td>
+          <td>Default Interface Access Code length.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">AUTOCONFIGURE_MTU</span></td>
+          <td><span class="mono">True</span></td>
+          <td>Auto-negotiates RNS MTU cleanly (global minimum 500B).</td>
+        </tr>
+        <tr>
+          <td>Wire Framing (TCP <span class="mono">42434</span>)</td>
+          <td>HDLC (<span class="mono">0x7E</span> / <span class="mono">0x7D</span>)</td>
+          <td><strong>Identical byte framing to <a href="../interfaces/tcp.html">TCPClientInterface</a>.</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Role Separation &amp; Connection Handshake</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Role</th>
+          <th>NAN Discovery Type</th>
+          <th>Data-Path Role</th>
+          <th>Socket Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">publish</span></td>
+          <td><span class="mono">PUBLISH_TYPE_UNSOLICITED</span></td>
+          <td><span class="mono">DATA_PATH_ROLE_RESPONDER</span></td>
+          <td>Binds IPv6 TCP listener on port <span class="mono">42434</span> scoped to the NAN link; advertises <span class="mono">MCX1:&lt;32-hex-passphrase&gt;</span> in service-specific info.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">subscribe</span></td>
+          <td><span class="mono">SUBSCRIBE_TYPE_PASSIVE</span></td>
+          <td><span class="mono">DATA_PATH_ROLE_INITIATOR</span></td>
+          <td>Reads <span class="mono">MCX1:&lt;hex&gt;</span> passphrase from discovery event, sends <span class="mono">DPREQ</span> message, requests NAN data path, then connects TCP to publisher’s link-local IPv6 peer address on port <span class="mono">42434</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Step-by-Step Handshake Flow</h2>
+    <ol>
+      <li><strong>Attach:</strong> Check <span class="mono">PackageManager.FEATURE_WIFI_AWARE</span> and permissions (<span class="mono">NEARBY_WIFI_DEVICES</span> API 33+, <span class="mono">ACCESS_FINE_LOCATION</span> API 26–32). Call <span class="mono">wifiAwareManager.attach()</span>.</li>
+      <li><strong>Publish / Subscribe:</strong> Publisher creates an unsolicited session with <span class="mono">serviceName = "meshchatx-locallink-v1"</span> and <span class="mono">serviceSpecificInfo = "MCX1:" + randomHex(16)</span>. Subscriber opens a passive subscribe session with the same service name.</li>
+      <li><strong>Trigger (<span class="mono">DPREQ</span>):</strong> Upon discovering a publisher whose <span class="mono">serviceSpecificInfo</span> starts with <span class="mono">MCX1:</span> followed by exactly 32 hex chars, the subscriber sends exact UTF-8 bytes <span class="mono">"DPREQ"</span> via <span class="mono">session.sendMessage(peerHandle, messageId, bytes)</span>.</li>
+      <li><strong>Rate Check (Publisher):</strong> Publisher drops any message != <span class="mono">"DPREQ"</span>, enforces <span class="mono">MAX_PENDING_DPREQ = 3</span>, <span class="mono">MIN_DPREQ_INTERVAL_MS = 2000</span>, and <span class="mono">MAX_DPREQ_PER_WINDOW = 6</span> per 60s window, and rejects new peers once <span class="mono">activePeers &gt;= MAX_PEERS</span>.</li>
+      <li><strong>Data-Path Establishment:</strong> Both sides create a <span class="mono">WifiAwareNetworkSpecifier.Builder(discoverySession, peerHandle).setPskPassphrase(passphrase).build()</span> (using the 32-hex passphrase from <span class="mono">MCX1:</span>), request <span class="mono">TRANSPORT_WIFI_AWARE</span> with <span class="mono">removeCapability(NET_CAPABILITY_INTERNET)</span>, and wait for <span class="mono">WifiAwareNetworkInfo.getPeerIpv6Addr()</span>.</li>
+      <li><strong>HDLC TCP Stream:</strong> Subscriber opens a TCP socket bound to the NAN <span class="mono">Network</span> object targeting <span class="mono">[peerIpv6Addr]:42434</span>. Both sides immediately exchange standard HDLC-framed Reticulum packets (<span class="mono">0x7E</span> flag, <span class="mono">0x7D</span> escape).</li>
+    </ol>
+
+    <div class="box-warn">
+      <span class="box-title">Trade-Off &amp; Optional Future Upgrade</span>
+      MeshChatX strictly separates <span class="mono">publish</span> vs <span class="mono">subscribe</span> roles so two phones never deadlock both initiating simultaneously. Downside: two users both set to <span class="mono">publish</span> (or both <span class="mono">subscribe</span>) will not see each other. An optional non-standard enhancement would run <em>both</em> publish+subscribe simultaneously with a random tie-break nonce—only attempt that if you explicitly intend to break simple role selection, and keep the exact <span class="mono">MCX1:</span> / <span class="mono">DPREQ</span> / port <span class="mono">42434</span> wire spec so single-role MeshChatX peers still connect.
+    </div>
+
+    <div class="footer-nav">
+      <a href="./wifi-join.html">&larr; Prev: Wi-Fi Join</a>
+      <a href="./wifi-direct.html">Next: Wi-Fi Direct &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

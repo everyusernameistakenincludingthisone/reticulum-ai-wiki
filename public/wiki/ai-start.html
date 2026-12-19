@@ -16,6 +16,8 @@
         <a href="./crypto/x25519.html">Crypto</a>
         <a href="./interfaces/interface-base.html">Interfaces</a>
         <a href="./utilities/utilities.html">Utilities</a>
+        <a href="./index.html#ecosystem">Ecosystem</a>
+        <a href="./index.html#ext-interfaces">Ext Interfaces</a>
       </nav>
     </div>
   </header>
@@ -52,6 +54,21 @@
         Confirm latest Reticulum version status per the rule above (<span class="mono">RNS v1.6.2</span> baseline).
       </li>
       <li>
+        <strong>Target platform(s) — Where will this run?</strong><br />
+        Ask whether the user wants to build for <strong>Android</strong>, <strong>Windows</strong>, <strong>Linux</strong>, <strong>macOS</strong>, <strong>iOS</strong>, <strong>Browser / Web</strong>, <strong>Embedded / Microcontroller</strong>, or another system (multi-select is fine).<br />
+        <strong>Mandatory Compatibility Warning Gate:</strong> Once the user selects both a platform and their interfaces/tools (Questions 5, 8, and 10), <strong>stop and check compatibility BEFORE writing any code.</strong> If a selected interface or tool cannot run natively on that OS (see the Platform Matrix below — for example, a browser cannot run raw TCP/UDP sockets, RNode USB, Bluetooth LE mesh, Wi-Fi Aware/Direct, Hotspot, NFC HCE, <span class="mono">AF_VSOCK</span>, or <span class="mono">rnsh</span> PTYs), explicitly tell the user <em>which items will not work and why</em>, and ask if they want to: (a) skip them, (b) bridge them through a companion daemon host, or (c) still implement stubs/adapters anyway.
+      </li>
+      <li>
+        <strong>Rough app structure — How should we organize it?</strong><br />
+        Explain that these are <strong>rough starting structures</strong> (the AI will adapt the exact OS mechanics — like Android Foreground Service, Linux <span class="mono">systemd</span>, or Windows Service — to fit the chosen system), and ask if the user already has their own idea in mind first:
+        <ul>
+          <li><strong>Option 1 — Shared-Instance Hub App (Backend &amp; Frontend Cut Off):</strong> Build one core RNS background app/service holding settings, identity/key storage, interfaces, and the shared-instance server (<span class="mono">37428</span>/<span class="mono">37429</span> or OS-appropriate IPC). Future apps (LXMF chat, NomadNet, RRC, games, etc.) plug in cleanly on top without duplicating radios or config.</li>
+          <li><strong>Option 2 — Single All-In-One App:</strong> Bundle pure RNS core together with every selected interface, tool, and ecosystem protocol into one standalone app (simplest to install and carry around on one device).</li>
+          <li><strong>Option 3 — Headless Library / SDK Only:</strong> Zero-UI reusable package/crate (<span class="mono">core/</span> + <span class="mono">crypto/</span> + selected interfaces) with a clean API so other apps, CLIs, or firmware can embed Reticulum directly.</li>
+          <li><strong>Custom Idea:</strong> If the user has something specific in mind, ask them to describe it and follow that structure instead.</li>
+        </ul>
+      </li>
+      <li>
         <strong>Which programming language should we build the pure RNS core in?</strong><br />
         Explicitly recommend <strong>Rust</strong> (best for memory safety, tight byte packing, and embedded/LoRa serial control) or <strong>Go</strong> (best for simple single-binary networking, goroutines, and clean TCP/I2P concurrency), because AI assistants produce their most reliable, fast, bug-free systems code in Rust and Go today. If the user prefers Kotlin, C, Zig, or another language, honor their choice.
       </li>
@@ -83,7 +100,64 @@
         <strong>Which command-line tools from <span class="mono">utilities/</span> should be built?</strong><br />
         Ask if they want daemon/diagnostics (<span class="mono">rnsd</span>, <span class="mono">rnstatus</span>, <span class="mono">rnpath</span>, <span class="mono">rnprobe</span>, <span class="mono">rnid</span>) and/or file/shell/radio tools (<span class="mono">rncp</span>, <span class="mono">rnx</span>, <span class="mono">rnsh</span>, <span class="mono">rngit</span>, <span class="mono">rnodeconf</span>, <span class="mono">rnpkg</span>, <span class="mono">rnir</span>).
       </li>
+      <li>
+        <strong>Optional — Do you want any separated Ecosystem Protocols &amp; Tools (<span class="mono">ecosystem/</span>)?</strong><br />
+        Keep strictly <strong>outside</strong> pure RNS core! Ask if the user wants <a href="./ecosystem/lxmf.html">LXMF (v1.3.2)</a>, <a href="./ecosystem/lxst.html">LXST v0.6.0</a>, <a href="./ecosystem/radio.html">Radio / Telephony v0.6.0</a>, <a href="./ecosystem/rrc.html">RRC Chat v0.3.2</a>, <a href="./ecosystem/nomadnet.html">NomadNet v1.5.2</a>, <a href="./ecosystem/retibbs.html">RetiBBS (7c26d2c)</a>, <a href="./ecosystem/rns-filesync.html">RNS-Filesync</a>, <a href="./ecosystem/telemetry-maps.html">Telemetry &amp; Offline Maps</a>, <a href="./ecosystem/lrgp.html">LRGP (v0.4 Gaming)</a>, <a href="./ecosystem/rch.html">RCH / R3AKT Community Hub</a>, or <a href="./ecosystem/rnview.html">rnview</a>. (Note: <span class="mono">rnsh</span> and <span class="mono">rngit</span> are already documented in <a href="./utilities/utilities.html">utilities/</a>.)
+      </li>
+      <li>
+        <strong>Optional — Do you want any separated Extended Interfaces (<span class="mono">ext-interfaces/</span>)?</strong><br />
+        Ask if the user needs <a href="./ext-interfaces/yggdrasil.html">Yggdrasil</a>, <a href="./ext-interfaces/hotspot.html">Hotspot</a>, <a href="./ext-interfaces/wifi-join.html">Wi-Fi Join</a>, <a href="./ext-interfaces/wifi-aware.html">Wi-Fi Aware</a>, <a href="./ext-interfaces/wifi-direct.html">Wi-Fi Direct</a>, <a href="./ext-interfaces/nfc.html">NFC HCE</a>, <a href="./ext-interfaces/satellite.html">Satellite</a>, <a href="./ext-interfaces/bluetooth.html">Bluetooth LE Peer (RatSpeak v1.6.0 — single standard, no RNode-BT)</a>, <a href="./ext-interfaces/websocket.html">WebSocket</a>, <a href="./ext-interfaces/https.html">HTTPS Long-Poll</a>, <a href="./ext-interfaces/quic.html">QUIC</a>, <a href="./ext-interfaces/webtransport.html">WebTransport</a>, <a href="./ext-interfaces/dns-rendezvous.html">DNS Rendezvous</a>, <a href="./ext-interfaces/iodine-dns.html">Iodine DNS Tunnel</a>, <a href="./ext-interfaces/vsock.html">AF_VSOCK</a>, <a href="./ext-interfaces/modem73.html">Modem73 HF</a>, or <a href="./ext-interfaces/sdr.html">SDR (lab)</a>. Note explicitly where a spec breaks older designs (RatSpeak BLE over Columba; Reticulum-Go HTTPS <span class="mono">/send</span>+<span class="mono">/poll</span> over <span class="mono">RNS-over-HTTP</span>; narrowband satellite fragmentation bridge).
+      </li>
     </ol>
+
+    <h2>Platform Compatibility &amp; Rough Blueprint Reference</h2>
+    <p>Use this quick matrix during the interview to warn the user about OS limits and shape the rough architecture before coding:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Platform</th>
+          <th>Unavailable / Restricted Natively</th>
+          <th>Rough Blueprint Notes (AI Adapts Details)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Android</strong></td>
+          <td><span class="mono">AF_VSOCK</span>, raw Linux PTY tools, unrestricted background daemons without notification.</td>
+          <td>Use a persistent <strong>Foreground Service</strong> (<span class="mono">connectedDevice</span> / <span class="mono">dataSync</span>) + partial wake lock and battery-optimization prompt; USB OTG permission for RNode; runtime permissions for BLE (<span class="mono">BLUETOOTH_SCAN/CONNECT/ADVERTISE</span>) &amp; Wi-Fi (<span class="mono">NEARBY_WIFI_DEVICES</span>); <span class="mono">network.bindSocket()</span> for offline hotspots; explicit auth/Binder/AIDL if sharing the instance across separate Android apps (do not assume unauthenticated cross-app sockets are safe).</td>
+        </tr>
+        <tr>
+          <td><strong>Windows</strong></td>
+          <td>Linux <span class="mono">AF_VSOCK</span>, Android-only Local-Only Hotspot / Wi-Fi Aware / Wi-Fi Direct / ISO-DEP HCE.</td>
+          <td>Option 1 runs as a Windows Service or system-tray daemon with loopback IPC (<span class="mono">37428</span>/<span class="mono">37429</span>). Add Firewall rules for TCP/UDP/AutoInterface (<span class="mono">29716</span>/<span class="mono">42671</span>) and COM-port discovery for RNode/KISS.</td>
+        </tr>
+        <tr>
+          <td><strong>Linux</strong></td>
+          <td>Android-only Local-Only Hotspot / Wi-Fi Aware / HCE (unless using specialized host tooling).</td>
+          <td>Option 1 runs as a <span class="mono">systemd</span> user/system service using abstract Unix sockets (<span class="mono">\0rns/&lt;name&gt;</span>) or loopback ports. Note <span class="mono">dialout</span>/<span class="mono">uucp</span> permissions for serial/RNode and <span class="mono">CAP_NET_ADMIN</span> for TUN/Yggdrasil.</td>
+        </tr>
+        <tr>
+          <td><strong>macOS</strong></td>
+          <td>Linux <span class="mono">AF_VSOCK</span>, Android-only Wi-Fi Aware / Direct / HCE / Local-Only Hotspot.</td>
+          <td>Option 1 runs as a <span class="mono">launchd</span> agent/daemon or menu-bar app using loopback TCP (<span class="mono">37428</span>/<span class="mono">37429</span>) or Unix domain sockets; note Local Network permission prompt for LAN/AutoInterface.</td>
+        </tr>
+        <tr>
+          <td><strong>iOS</strong></td>
+          <td>Arbitrary always-on background daemons, <span class="mono">AF_VSOCK</span>, USB OTG serial RNode, Android HCE/Wi-Fi Aware/Hotspot.</td>
+          <td>Strict OS background suspension favors Option 2 (single app) with Bluetooth background modes or BLE/IP relay peers; warn the user that persistent background Transport relaying is severely restricted by iOS.</td>
+        </tr>
+        <tr>
+          <td><strong>Browser / Web</strong></td>
+          <td>Raw TCP, UDP, AutoInterface, Backbone, Local IPC, Serial/KISS/RNode USB, Pipe, Weave, BLE peer mesh, Wi-Fi Aware/Direct/Hotspot, NFC HCE, <span class="mono">AF_VSOCK</span>, Modem73, SDR, <span class="mono">rnsd</span>, <span class="mono">rnsh</span> PTY.</td>
+          <td>A browser tab can only connect to a host/relay daemon via <strong><a href="./ext-interfaces/websocket.html">WebSocket</a></strong> (<span class="mono">ws://</span>/<span class="mono">wss://</span>), <strong><a href="./ext-interfaces/webtransport.html">WebTransport</a></strong> (HTTP/3), or <strong><a href="./ext-interfaces/https.html">HTTPS Long-Poll</a></strong>. Warn clearly and ask whether to build a web client paired with a native backend daemon.</td>
+        </tr>
+        <tr>
+          <td><strong>Embedded / MCU</strong></td>
+          <td>Heavy Python CLI tools, full <span class="mono">rnsh</span> PTY, large SQLite history caches, Wi-Fi Aware/HCE, Yggdrasil TUN.</td>
+          <td>Favor Option 3 (minimal <span class="mono">no_std</span>/C library) as a leaf node or dedicated LoRa/serial bridge with bounded RAM queues and optional disabled/lightweight PoW stamps.</td>
+        </tr>
+      </tbody>
+    </table>
 
     <h2>Strict Scope Rules for the AI</h2>
     <div class="box-good">
@@ -98,7 +172,8 @@
     <div class="box-bad">
       <span class="box-title">Never Do</span>
       <ul>
-        <li>Do <strong>not</strong> build a web dashboard, HTTP control panel, desktop GUI, or extra application protocol yet — only core RNS backend and selected CLI utilities.</li>
+        <li>Do <strong>not</strong> build a web dashboard, HTTP control panel, desktop GUI, or extra application protocol unless explicitly requested in the architecture/ecosystem questions above — keep pure RNS core strictly separated from <span class="mono">ecosystem/</span> and <span class="mono">ext-interfaces/</span>.</li>
+        <li>Do <strong>not</strong> merge LXMF, LXST, RRC, NomadNet, RetiBBS, Wi-Fi Aware, NFC, or BLE protocol logic into core <span class="mono">RNS</span> modules (Packet, Transport, Link, Identity).</li>
         <li>Do <strong>not</strong> invent custom packet headers, JSON envelopes, or unrequested networking layers. Every wire frame must follow this specification byte-for-byte.</li>
         <li>Do <strong>not</strong> modify Fernet back into standard 9-byte timestamp/version format — Reticulum Token strips those 9 bytes on purpose.</li>
         <li>Do <strong>not</strong> accept unsigned announces or skips for Ed25519 signature checks, even on trusted local links.</li>
@@ -149,6 +224,16 @@
           <td>Phase 7: Utilities</td>
           <td><span class="mono">utilities/utilities.html</span></td>
           <td>Wire up selected CLI tools against Reticulum shared-instance RPC or standalone node API.</td>
+        </tr>
+        <tr>
+          <td>Phase 8 (Optional): Extended Interfaces</td>
+          <td>Selected pages in <span class="mono">ext-interfaces/</span></td>
+          <td>Keep separate from pure core; explicitly follow or document breaks per page (e.g. RatSpeak BLE vs Columba, per-socket Wi-Fi Join, narrowband satellite bridge).</td>
+        </tr>
+        <tr>
+          <td>Phase 9 (Optional): Ecosystem Protocols</td>
+          <td>Selected pages in <span class="mono">ecosystem/</span></td>
+          <td>Build cleanly as separate crates/packages strictly on top of Core Destination, Packet, Link, Resource, and Stamps APIs.</td>
         </tr>
       </tbody>
     </table>

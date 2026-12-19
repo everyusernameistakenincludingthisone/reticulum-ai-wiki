@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AF_VSOCK Interface — Extended Transport Specification</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./iodine-dns.html">&larr; Iodine DNS</a>
+        <a href="./modem73.html">Next: Modem73 HF &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / vsock.html · Upstream: Reticulum-Go vsock.go (Separated from Core)</p>
+    <h1>AF_VSOCK Interface (Host &harr; VM / MicroVM)</h1>
+    <p class="lead">
+      Connects a Reticulum node running inside a Linux VM or Firecracker/QEMU microVM directly to its host hypervisor over kernel virtio sockets (<span class="mono">AF_VSOCK</span>) — zero virtual NICs, zero IP addresses, and gigabit local throughput.
+    </p>
+
+    <div class="box-good">
+      <span class="box-title">Compatibility Decision: FOLLOWS Reticulum-Go HDLC-over-VSOCK Spec</span>
+      Uses identical HDLC toggle framing (<span class="mono">0x7E</span> / <span class="mono">0x7D</span>) as <a href="../interfaces/tcp.html">TCPInterface</a> directly over Linux <span class="mono">AF_VSOCK</span> stream sockets.
+    </div>
+
+    <h2>1. Addressing &amp; Constants</h2>
+    <table>
+      <thead>
+        <tr><th>Parameter / Constant</th><th>Exact Value</th><th>Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="mono">context_id</span> / <span class="mono">cid</span></td><td><span class="mono">1</span> = local · <span class="mono">2</span> = host · <span class="mono">3+</span> = guest</td><td>Standard Linux <span class="mono">VMADDR_CID_*</span> addressing (guests dial CID <span class="mono">2</span> to reach host).</td></tr>
+        <tr><td>Default Port</td><td><span class="mono">4242</span></td><td>Matches standard RNS stream interface convention.</td></tr>
+        <tr><td>Framing</td><td>HDLC (<span class="mono">0x7E</span> / <span class="mono">0x7D</span>)</td><td>Shared toggle-stream decoder sized from <span class="mono">MTU</span>.</td></tr>
+        <tr><td><span class="mono">DefaultMTU</span></td><td><span class="mono">1064 B</span></td><td>Base MTU (tx frame buffer pre-allocated to <span class="mono">DefaultMTU * 2 + 4</span>).</td></tr>
+        <tr><td><span class="mono">vsockBitrateGuess</span></td><td><span class="mono">1,000,000,000 bps</span> (1 Gbps)</td><td>Nominal throughput reported to Transport for airtime/announce budget math.</td></tr>
+        <tr><td><span class="mono">vsockDialTimeout</span></td><td><span class="mono">10 s</span></td><td>Connection establishment timeout before exponential backoff retry.</td></tr>
+        <tr><td>Platform Support</td><td>Linux only</td><td>Compile-guarded stub on non-Linux OSes.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Security Note</h2>
+    <p>Because <span class="mono">AF_VSOCK</span> crosses only the host/guest hypervisor boundary, it is immune to LAN sniffing — still apply <span class="mono">IFAC</span> if multiple untrusted guest VMs share one host listener.</p>
+
+    <div class="footer-nav">
+      <a href="./iodine-dns.html">&larr; Iodine DNS</a>
+      <a href="./modem73.html">Next: Modem73 HF &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>

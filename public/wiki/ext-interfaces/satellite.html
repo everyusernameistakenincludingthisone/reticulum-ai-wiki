@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Satellite Interface — Extended Interface Spec (MeshChatX v5.0.0 + Narrowband Profile)</title>
+  <link rel="stylesheet" href="../wiki.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">Reticulum Pure Core Wiki</a>
+      <nav class="nav-links">
+        <a href="./nfc.html">&larr; NFC HCE</a>
+        <a href="./bluetooth.html">Next: Bluetooth LE &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <p class="crumb"><a href="../index.html">wiki</a> / <a href="../index.html#ext-interfaces">ext-interfaces</a> / satellite.html · Upstream: Quad4-Software/MeshChatX v5.0.0 (LocalLink.java) + Narrowband Satellite Bridge Profile</p>
+    <h1>Satellite Interface — Capability Probe &amp; Link Profiles (Extended Ecosystem)</h1>
+    <p class="lead">
+      Talking through space comes in two totally different flavors. Big broadband satellites (like Starlink) act like a high-flying slow Wi-Fi cable where normal Reticulum TCP works right away. Tiny emergency satellite beepers (like Iridium Short Burst Data) can only carry 270–340 bytes at a time—smaller than one 500-byte Reticulum postcard—so you need a special slicing bridge at both ends.
+    </p>
+
+    <div class="box-cyan">
+      <span class="box-title">Honest Audit of MeshChatX v5.0.0</span>
+      Do <strong>not</strong> invent fake MeshChatX satellite wire bytes! Direct inspection of MeshChatX v5.0.0’s <span class="mono">LocalLink.java</span> shows it <strong>only probes OS satellite capability</strong> (<span class="mono">PackageManager.FEATURE_TELEPHONY_SATELLITE</span> and reflective Android API 36+ <span class="mono">android.telephony.satellite.SatelliteManager.isSatelliteEnabled()</span>). MeshChatX v5.0.0 does <strong>not</strong> ship a custom satellite modem wire protocol.
+    </div>
+
+    <div class="box-warn">
+      <span class="box-title">Compatibility Decision: FOLLOWS Core RNS for IP Sats · INTENTIONALLY BREAKS Raw Framing for Narrowband SBD</span>
+      <ul>
+        <li><strong>Broadband / IP Satellites (Starlink, VSAT, BGAN, GEO IP):</strong> <strong>FOLLOWS</strong> standard Reticulum <a href="../interfaces/tcp.html">TCPClientInterface</a> / <a href="../interfaces/backbone.html">BackboneInterface</a> verbatim (100% compatible with ecosystem).</li>
+        <li><strong>Narrowband Satellite Modems (MTU &lt; 500B, e.g. Iridium SBD 340B MO / 270B MT):</strong> <strong>INTENTIONALLY BREAKS</strong> raw unframed RNS compatibility by wrapping each 500B RNS packet in a <strong>4-byte fragmentation header</strong> across a paired modem gateway daemon. Why? Because pure RNS enforces a 500-byte global MTU (<span class="mono">RNS.MTU = 500</span>)—an unfragmented 500B packet literally cannot fit inside a 270B or 340B satellite burst! Both ends of the satellite link must run the same fragmentation bridge.</li>
+      </ul>
+    </div>
+
+    <h2>1. Android Satellite Capability Probe (Exact MeshChatX v5.0.0 Spec)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Check</th>
+          <th>Exact API / Behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Hardware Feature</td>
+          <td><span class="mono">packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_SATELLITE)</span> (boolean).</td>
+        </tr>
+        <tr>
+          <td>OS Enabled State (API 36+)</td>
+          <td>Use reflection to avoid hard compile crashes on older SDKs: get system service <span class="mono">"satellite"</span> / class <span class="mono">android.telephony.satellite.SatelliteManager</span>, invoke <span class="mono">isSatelliteEnabled(Executor, OutcomeReceiver)</span> (or fallback gracefully to <span class="mono">supported=true, enabled=unknown</span> if signature differs or permission denied).</td>
+        </tr>
+        <tr>
+          <td>Carrier Restriction</td>
+          <td>Android direct-to-cell satellite APIs currently only expose OS-approved SMS/emergency/constrained carrier transport—arbitrary raw UDP/TCP sockets are generally <strong>blocked</strong> on carrier D2D satellite mode unless using an IP satellite terminal (e.g. Starlink/Wi-Fi) or an external modem (Iridium/RockBLOCK/Swarm/amateur sat).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Profile A — Broadband / High-Latency IP Satellite (No Wire Break)</h2>
+    <p>Runs standard <a href="../interfaces/tcp.html">TCPClientInterface</a> or <a href="../interfaces/udp.html">UDPInterface</a> over the satellite Wi-Fi/Ethernet terminal:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Setting / Parameter</th>
+          <th>Recommended Value</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Driver</td>
+          <td><span class="mono">TCPClientInterface</span> (HDLC)</td>
+          <td>Reliable ordered delivery; keep <span class="mono">TCP_NODELAY = 1</span>.</td>
+        </tr>
+        <tr>
+          <td>RNS Interface Mode</td>
+          <td><span class="mono">MODE_POINT_TO_POINT</span> or <span class="mono">MODE_BOUNDARY</span> (or <span class="mono">MODE_ROAMING</span>)</td>
+          <td>Prevents flooding the costly metered satellite link with unnecessary local mesh announces.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">announce_cap</span></td>
+          <td><span class="mono">0.5</span> to <span class="mono">2.0</span> (%)</td>
+          <td>Throttles announce storms during link flap or reconnection.</td>
+        </tr>
+        <tr>
+          <td><span class="mono">bitrate</span> Override</td>
+          <td>Set realistic floor (e.g. <span class="mono">64000</span>–<span class="mono">500000</span> bps on GEO/BGAN)</td>
+          <td>Prevents RNS Transport from oversaturating narrow satellite uplinks.</td>
+        </tr>
+        <tr>
+          <td>Link / Keepalive Handling</td>
+          <td>Use standard RNS <span class="mono">Link</span> traffic timeout tolerance (360s keepalive + jittered retry)</td>
+          <td>GEO RTT is ~600–800 ms; LEO handoffs cause brief 1–10s packet blackouts.</td>
+        </tr>
+        <tr>
+          <td>LXMF Delivery Mode</td>
+          <td>Prefer <span class="mono">PROPAGATED</span> or <span class="mono">OPPORTUNISTIC</span> over large unbuffered resources</td>
+          <td>Minimizes round-trips on high-RTT/metered satellite passes.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Profile B — Narrowband Fragmentation Bridge (Intentional Breaking Wrapper)</h2>
+    <p>When using an external satellite modem whose physical burst MTU is <strong>smaller than 500 bytes</strong> (e.g. Iridium SBD: MO max <span class="mono">340B</span>, MT max <span class="mono">270B</span>; amateur LEO AX.25/LoRa sat), run a paired local daemon connected to RNS via <a href="../interfaces/pipe.html">PipeInterface</a> or <a href="../interfaces/tcp.html">TCPClientInterface</a> (HDLC) on both the remote node and the ground station. Across the satellite radio itself, use this minimal <strong>4-byte fragment header</strong>:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Byte Range</th>
+          <th>Size</th>
+          <th>Field</th>
+          <th>Exact Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="mono">0 .. 2</span></td>
+          <td>2 B</td>
+          <td><span class="mono">msg_id</span></td>
+          <td>16-bit big-endian rolling packet identifier (unique per in-flight RNS packet).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">2</span></td>
+          <td>1 B</td>
+          <td><span class="mono">frag_index</span></td>
+          <td>Zero-based fragment index (<span class="mono">0 .. frag_total - 1</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">3</span></td>
+          <td>1 B</td>
+          <td><span class="mono">frag_total</span></td>
+          <td>Total fragments for this RNS packet (<span class="mono">1 .. 16</span>; drop if <span class="mono">0</span> or <span class="mono">&gt; 16</span> or <span class="mono">frag_index &gt;= frag_total</span>).</td>
+        </tr>
+        <tr>
+          <td><span class="mono">4 .. N</span></td>
+          <td>variable</td>
+          <td><span class="mono">slice</span></td>
+          <td>Raw RNS packet bytes slice (max payload <span class="mono">phys_mtu - 4</span>: e.g. <span class="mono">336B</span> for Iridium MO, <span class="mono">266B</span> for Iridium MT).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Bridge Rules &amp; Safety Caps</h3>
+    <ul>
+      <li><strong>No Reassembly Memory DoS:</strong> Cap concurrent incomplete <span class="mono">msg_id</span> slots at <span class="mono">16</span>, cap assembled RNS packet size at <span class="mono">600</span> bytes, and expire partial entries after <span class="mono">180 seconds</span> (or longer on scheduled LEO passes, configurable up to <span class="mono">3600s</span>).</li>
+      <li><strong>Deduplicate Fragments:</strong> Store received slices by <span class="mono">frag_index</span> in a fixed bitmask; satellite retries often re-deliver identical fragments.</li>
+      <li><strong>Cost Guardrail:</strong> Never forward unthrottled global RNS announces over a paid satellite burst modem! Require an explicit allowlist of destination hashes or <span class="mono">IFAC</span> + strict rate limit (e.g. max 1 announce per hour or on manual trigger).</li>
+      <li><strong>Keep RNS Core Unchanged:</strong> Do <strong>not</strong> lower <span class="mono">RNS.MTU</span> below 500 bytes inside core—that breaks every peer, packet hash expectation, and Link announce in the Reticulum ecosystem. Always isolate fragmentation inside the external bridge.</li>
+    </ul>
+
+    <div class="footer-nav">
+      <a href="./nfc.html">&larr; Prev: NFC HCE</a>
+      <a href="./bluetooth.html">Next: Bluetooth LE &rarr;</a>
+    </div>
+  </main>
+  <script src="../wiki-nav.js" defer></script>
+</body>
+</html>
